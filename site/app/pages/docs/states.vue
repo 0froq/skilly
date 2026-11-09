@@ -7,8 +7,8 @@ const slots = [
   ['section', 'row sits in the open directory', 'left bar, dim'],
   ['declaration', 'package / lock / none', 'glyph column: P, L, blank'],
   ['update', 'current / outdated / not checked', '↑ after the name'],
-  ['health', 'not installed / dirty / unknown / fine', 'name colour'],  ['layout', 'symlink / directory / missing', 'detail pane'],
-  ['git', 'tracked / dirty / visible / ignored / unknown', 'detail pane'],
+  ['health', 'not installed / dirty / unknown / fine', 'name colour'],
+  ['git', '?? / !! / A / M / MM / D / clean', 'detail pane'],
   ['agents', 'which agents link here', 'detail pane'],
   ['lock', 'committed / working / absent', 'detail pane, and it blocks updates'],
 ] as const
@@ -19,7 +19,7 @@ const slots = [
     <DocsNav />
     <article class="prose">
       <p class="kicker">dimensions</p>
-      <h2 style="margin-top: 0">A row carries ten facts. It has five slots.</h2>
+      <h2 style="margin-top: 0">A row carries nine facts. It has five slots.</h2>
       <p class="lede">
         The list is dense on purpose, so the question is never "what else can I show" but "which slot
         shows what". Below is the current assignment, then the reasoning that keeps it from turning
@@ -69,8 +69,11 @@ const slots = [
       </p>
       <p>
         Everything else that used to be colour moved to a glyph or to the detail pane: declarations
-        became <code>P</code> and <code>L</code>, updates became <code>↑</code>, and the rest (layout,
-        git class, agent links, lock state) lives in the pane, one line per fact.
+        became <code>P</code> and <code>L</code>, updates became <code>↑</code>, and the rest (git
+        class, agent links, lock state) lives in the pane, one line per fact. A fact the glyph already
+        carries does not get a line: <code>P</code> is a symlinked package and <code>L</code> is a
+        copied directory, so <code>layout</code> only appears when the path is something else, like a
+        copy outside the store.
       </p>
       <p>
         A red row can come from two places. The lock file lists a name that no longer has an install, or

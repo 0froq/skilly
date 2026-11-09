@@ -278,6 +278,12 @@ recorded, `dropped` = decided against.
     untracked, `!!` ignored, `A`, `M`, `MM`, `D`), `clean` when the path is
     committed and unchanged, `—` when git said nothing about it. No skilly word
     for any of it, and a read-only note when the path is committed.
+  - Layout is not a dimension of its own (E2 addendum): `P` means sync linked the
+    package into the store, so an installed package row is a symlink by
+    construction, and `L` means `skills add` copied the skill, so it is a
+    canonical directory. The detail pane shows a `layout` line only when the
+    path escapes that: a copy outside the store, or a link on a row where no
+    glyph predicts one.
 - **E3 (settled).** Delete `statusMark()` from `groups.ts` and its test cases.
   `SkillLine` uses `declaredGlyph()`, nothing else calls it. The section mark
   (`⚿` / `⚿̸`) comes from `lockGlyph()` and is a separate channel.
