@@ -1,18 +1,26 @@
 import { homedir } from 'node:os';
-import { validateAdd } from './commands.js';
+import { validateAdd, type ScopeTarget } from './commands.js';
 import { isDangerousGlob } from './discover.js';
 import {
   clampSelection,
   cycleScope,
   isUpdatable,
+  listEntries,
   selectedSkill,
-  visibleSkills,
+  selectedSkills,
+  updateBlocker,
   type AddStep,
   type AppModel,
+  type CoverageView,
+  type ConsistencyView,
   type Phase,
   type SkillRow,
 } from './model.js';
+import { removalTargets } from './removal.js';
 import { scopeChoices } from './targets.js';
+import { conflictKey, promoteKey } from './views.js';
+
+export { removalTargets };
 
 export interface KeyInfo {
   upArrow: boolean;
@@ -42,10 +50,18 @@ export type Effect =
   | { type: 'refresh' }
   | { type: 'check' }
   | { type: 'update-one'; skill: SkillRow }
+  | { type: 'update-many'; targets: ScopeTarget[] }
   | { type: 'update-all' }
-  | { type: 'remove'; skill: SkillRow }
+  | { type: 'remove'; skills: SkillRow[] }
+  | { type: 'purge'; skill: SkillRow }
+  | { type: 'sync'; projectPath: string }
   | { type: 'add'; source: string; skill: string; agents: string; global: boolean; cwd: string }
-  | { type: 'save-config'; globs: string[] };
+  | { type: 'save-config'; globs: string[] }
+  | { type: 'consistency-plan' }
+  | { type: 'conflict-open'; view: ConsistencyView; index: number }
+  | { type: 'consistency-apply'; view: ConsistencyView }
+  | { type: 'coverage-open' }
+  | { type: 'coverage-apply'; view: CoverageView };
 
 export interface KeyResult {
   model: AppModel;
@@ -65,7 +81,17 @@ export function reduceKey(model: AppModel, press: KeyPress): KeyResult {
       return browseKey(model, press);
     case 'filter':
       return filterKey(model, press);
+    case 'check':
+      return checkSummaryKey(model, press);
+    case 'consistency':
+      return consistencyPhaseKey(model, press);
+    case 'conflict':
+      return conflictPhaseKey(model, press);
+    case 'coverage':
+      return coveragePhaseKey(model, press);
     case 'confirm-remove':
+    case 'confirm-purge':
+    case 'confirm-sync':
       return confirmKey(model, press);
     case 'help':
       return helpKey(model, press);
@@ -90,13 +116,14 @@ function lockedKey(model: AppModel, press: KeyPress): KeyResult {
 function browseKey(model: AppModel, press: KeyPress): KeyResult {
   const { input, key } = press;
   if (input === 'q' || (key.ctrl && input === 'c')) return quit(model);
+  if (key.escape && model.marked.length > 0) return none({ ...model, marked: [] });
   if (key.upArrow || input === 'k') return move(model, -1);
   if (key.downArrow || input === 'j') return move(model, 1);
   if (key.pageUp || (key.ctrl && input === 'u')) return move(model, -10);
   if (key.pageDown || (key.ctrl && input === 'd')) return move(model, 10);
   if (key.home) return none({ ...model, selected: 0 });
   if (key.end) {
-    const count = visibleSkills(model).length;
+    const count = listEntries(model).length;
     return none({ ...model, selected: Math.max(0, count - 1) });
   }
   if (input === '\t' || key.tab) return cycle(model, key.shift ? -1 : 1);
@@ -107,9 +134,12 @@ function browseKey(model: AppModel, press: KeyPress): KeyResult {
   if (input === 'c') return busy(model, 'Checking…', { type: 'check' });
   if (input === 'u') return startUpdateOne(model);
   if (input === 'U') return busy(model, 'Updating tracked skills…', { type: 'update-all' });
+  if (input === ' ') return toggleMark(model);
+  if (input === 'S') return startSync(model);
   if (input === 'd' || input === 'x') return startRemove(model);
   if (input === 'a') return startAdd(model);
   if (input === 'g') return none({ ...model, phase: { type: 'config', index: 0, draft: null } });
+  if (input === 'v') return { model, effect: { type: 'coverage-open' } };
   if (input === 'l') return openLog(model);
   if (input === '?') return none({ ...model, phase: { type: 'help' } });
   return none(model);
@@ -131,13 +161,28 @@ function filterKey(model: AppModel, press: KeyPress): KeyResult {
 }
 
 function confirmKey(model: AppModel, press: KeyPress): KeyResult {
-  const skill = selectedSkill(model);
+  const purge = model.phase.type === 'confirm-purge';
+  const sync = model.phase.type === 'confirm-sync';
+  const skill = purge ? model.leftover[0] : selectedSkill(model);
   if (press.input === 'y' || press.input === 'Y') {
-    if (!skill) return notice({ ...model, phase: { type: 'browse' } }, 'No skill selected');
-    return busy(model, `Removing ${skill.name}…`, { type: 'remove', skill });
+    if (!skill) return notice({ ...model, phase: { type: 'browse' }, leftover: [] }, 'No skill selected');
+    if (purge) return busy(model, `Purging ${skill.name}…`, { type: 'purge', skill });
+    if (sync) {
+      if (!skill.projectPath) return notice({ ...model, phase: { type: 'browse' } }, 'No project selected');
+      return busy(model, `Syncing ${skill.projectPath} with upstream lock…`, {
+        type: 'sync',
+        projectPath: skill.projectPath,
+      });
+    }
+    const targets = removalTargets(model);
+    if (targets.length === 0) return notice({ ...model, phase: { type: 'browse' } }, 'No skill selected');
+    return busy(model, `Removing ${targets.length} skill${targets.length === 1 ? '' : 's'}…`, { type: 'remove', skills: targets });
   }
   if (press.input === 'n' || press.input === 'N' || press.key.escape || press.input === 'q') {
-    return notice({ ...model, phase: { type: 'browse' } }, 'Remove cancelled');
+    return notice(
+      { ...model, phase: { type: 'browse' }, leftover: purge ? model.leftover.slice(1) : model.leftover },
+      purge ? 'Purge skipped — the copy is kept' : sync ? 'Sync cancelled' : 'Remove cancelled',
+    );
   }
   return none(model);
 }
@@ -147,6 +192,85 @@ function helpKey(model: AppModel, press: KeyPress): KeyResult {
   if (press.key.escape || press.key.return || press.input === '?') {
     return none({ ...model, phase: { type: 'browse' } });
   }
+  return none(model);
+}
+
+function checkSummaryKey(model: AppModel, press: KeyPress): KeyResult {
+  if (press.input === 'q' || (press.key.ctrl && press.input === 'c')) return quit(model);
+  if (press.input === 'p') return { model, effect: { type: 'consistency-plan' } };
+  if (press.key.escape || press.key.return) {
+    return none({ ...model, phase: { type: 'browse' }, check: null });
+  }
+  return none(model);
+}
+
+function consistencyPhaseKey(model: AppModel, press: KeyPress): KeyResult {
+  if (model.phase.type !== 'consistency') return none(model);
+  const view = model.phase.view;
+  if (press.input === 'q' || (press.key.ctrl && press.input === 'c')) return quit(model);
+  if (press.key.escape) return none({ ...model, phase: { type: 'browse' }, check: null });
+  const total = view.plan.promotes.length + view.plan.conflicts.length;
+  if (press.input === 'j' || press.key.downArrow) {
+    return none({ ...model, phase: { ...model.phase, view: { ...view, index: moveIndex(total, view.index, 1) } } });
+  }
+  if (press.input === 'k' || press.key.upArrow) {
+    return none({ ...model, phase: { ...model.phase, view: { ...view, index: moveIndex(total, view.index, -1) } } });
+  }
+  if (press.input === ' ' && view.index < view.plan.promotes.length) {
+    const step = view.plan.promotes[view.index];
+    if (!step) return none(model);
+    const key = promoteKey(step.skill, step.from);
+    const include = view.include.includes(key)
+      ? view.include.filter((item) => item !== key)
+      : [...view.include, key];
+    return none({ ...model, phase: { ...model.phase, view: { ...view, include } } });
+  }
+  if (press.key.return && view.index >= view.plan.promotes.length) {
+    return {
+      model,
+      effect: { type: 'conflict-open', view, index: view.index - view.plan.promotes.length },
+    };
+  }
+  if (press.input === 'a') return { model, effect: { type: 'consistency-apply', view } };
+  return none(model);
+}
+
+function conflictPhaseKey(model: AppModel, press: KeyPress): KeyResult {
+  if (model.phase.type !== 'conflict') return none(model);
+  const phase = model.phase;
+  const step = phase.view.plan.conflicts[phase.index];
+  if (press.input === 'q' || (press.key.ctrl && press.input === 'c')) return quit(model);
+  if (!step || press.key.escape) return none({ ...model, phase: { type: 'consistency', view: phase.view } });
+  const key = conflictKey(step.skill, step.agentPath);
+  let choice: 'upstream' | 'local' | 'skip' | null = null;
+  if (press.input === 'u' && step.hasSource) choice = 'upstream';
+  if (press.input === 'l') choice = 'local';
+  if (press.input === 's') choice = 'skip';
+  if (!choice) return none(model);
+  const view: ConsistencyView = { ...phase.view, choices: { ...phase.view.choices, [key]: choice } };
+  return none({ ...model, phase: { type: 'consistency', view } });
+}
+
+function coveragePhaseKey(model: AppModel, press: KeyPress): KeyResult {
+  if (model.phase.type !== 'coverage') return none(model);
+  const view = model.phase.view;
+  if (press.input === 'q' || (press.key.ctrl && press.input === 'c')) return quit(model);
+  if (press.key.escape) return none({ ...model, phase: { type: 'browse' } });
+  if (press.input === 'j' || press.key.downArrow) {
+    return none({ ...model, phase: { ...model.phase, view: { ...view, index: moveIndex(view.agents.length, view.index, 1) } } });
+  }
+  if (press.input === 'k' || press.key.upArrow) {
+    return none({ ...model, phase: { ...model.phase, view: { ...view, index: moveIndex(view.agents.length, view.index, -1) } } });
+  }
+  if (press.input === ' ') {
+    const agent = view.agents[view.index];
+    if (!agent) return none(model);
+    const desired = view.desired.includes(agent.agent)
+      ? view.desired.filter((name) => name !== agent.agent)
+      : [...view.desired, agent.agent];
+    return none({ ...model, phase: { ...model.phase, view: { ...view, desired } } });
+  }
+  if (press.input === 'a') return { model, effect: { type: 'coverage-apply', view } };
   return none(model);
 }
 
@@ -268,16 +392,87 @@ function finishAdd(model: AppModel): KeyResult {
 }
 
 function startUpdateOne(model: AppModel): KeyResult {
-  const skill = selectedSkill(model);
-  if (!skill) return notice(model, 'No skill selected');
-  if (!isUpdatable(skill)) return notice(model, `${skill.name} is untracked — no upstream to update`);
-  return busy(model, `Updating ${skill.name}…`, { type: 'update-one', skill });
+  const targets = updateTargets(model);
+  if (targets.length === 0) {
+    const picked = updatePicked(model);
+    const first = picked[0];
+    if (!first) return notice(model, 'No skill selected');
+    const reasons = new Set(
+      picked
+        .map((skill) => updateBlocker(skill))
+        .filter((reason): reason is 'no-source' | 'lock-in-head' => reason !== null),
+    );
+    const why = [...reasons].map(updateBlockerText).join(' and ');
+    const subject = picked.length === 1 ? first.name : `These ${picked.length} skills`;
+    return notice(model, why ? `${subject} cannot be updated: ${why}` : `${subject} cannot be updated`);
+  }
+  if (targets.length === 1 && model.marked.length === 0) {
+    return busy(model, `Updating ${targets[0]!.name}…`, { type: 'update-one', skill: targets[0]! });
+  }
+  const grouped = new Map<string, ScopeTarget>();
+  for (const skill of targets) {
+    const key = skill.scope === 'global' ? 'global' : (skill.projectPath ?? '');
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.names = [...(existing.names ?? []), skill.name];
+      continue;
+    }
+    grouped.set(key, {
+      global: skill.scope === 'global',
+      projectPath: skill.scope === 'global' ? null : skill.projectPath,
+      names: [skill.name],
+    });
+  }
+  return busy(model, `Updating ${targets.length} skills…`, { type: 'update-many', targets: [...grouped.values()] });
+}
+
+function toggleMark(model: AppModel): KeyResult {
+  const picked = selectedSkills(model);
+  if (picked.length === 0) return none(model);
+  const marked = new Set(model.marked);
+  const allMarked = picked.every((skill) => marked.has(skill.id));
+  for (const skill of picked) {
+    if (allMarked) marked.delete(skill.id);
+    else marked.add(skill.id);
+  }
+  const entries = listEntries(model);
+  const onHeader = entries[model.selected]?.kind === 'header';
+  // Marking a whole section jumps to the next one instead of its first skill.
+  const ahead = onHeader
+    ? entries.findIndex((entry, index) => index > model.selected && entry.kind === 'header')
+    : model.selected + 1;
+  const selected = ahead < 0 ? model.selected : Math.min(entries.length - 1, ahead);
+  return none({ ...model, marked: [...marked], selected });
 }
 
 function startRemove(model: AppModel): KeyResult {
-  const skill = selectedSkill(model);
-  if (!skill) return notice(model, 'No skill selected');
+  const targets = removalTargets(model);
+  if (targets.length === 0) return notice(model, 'No skill selected');
   return none({ ...model, phase: { type: 'confirm-remove' } });
+}
+
+/** Marked rows win over the cursor, exactly the rows update acts on. */
+function updatePicked(model: AppModel): SkillRow[] {
+  return model.marked.length === 0
+    ? selectedSkills(model)
+    : model.skills.filter((row) => model.marked.includes(row.id));
+}
+
+/** Selected rows gated by update eligibility alone (B3), not by remove eligibility. */
+function updateTargets(model: AppModel): SkillRow[] {
+  return updatePicked(model).filter(isUpdatable);
+}
+
+function updateBlockerText(reason: 'no-source' | 'lock-in-head'): string {
+  return reason === 'no-source' ? 'no upstream source' : 'the lock is committed in HEAD';
+}
+
+function startSync(model: AppModel): KeyResult {
+  const skill = selectedSkill(model);
+  if (!skill || skill.scope !== 'project' || !skill.projectPath) {
+    return notice(model, 'Sync needs a project skill selected (global has no lock)');
+  }
+  return none({ ...model, phase: { type: 'confirm-sync' } });
 }
 
 function startAdd(model: AppModel): KeyResult {
@@ -308,7 +503,7 @@ function cycle(model: AppModel, direction: 1 | -1): KeyResult {
 }
 
 function move(model: AppModel, delta: number): KeyResult {
-  const count = visibleSkills(model).length;
+  const count = listEntries(model).length;
   if (count === 0) return none(model);
   const selected = Math.max(0, Math.min(count - 1, model.selected + delta));
   return none({ ...model, selected });
