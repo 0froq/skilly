@@ -195,9 +195,15 @@ function Shell(props: {
     }
   };
 
-  const runCheck = async (snapshot: AppModel): Promise<void> => {
+  /**
+   * `quiet` keeps the list on screen: the entry check runs while the user browses,
+   * so the arrows fill in instead of a full-screen progress view.
+   */
+  const runCheck = async (snapshot: AppModel, options: { quiet?: boolean } = {}): Promise<void> => {
+    const quiet = options.quiet === true;
     const targets = checkTargets(snapshot);
     if (targets.length === 0) {
+      if (quiet) return;
       setModel((current) => ({ ...current, phase: { type: 'browse' }, notice: 'Nothing to check in this view' }));
       return;
     }
@@ -210,13 +216,11 @@ function Shell(props: {
       outdated: [],
       note: null,
     }));
-    setModel((current) => ({
-      ...current,
-      phase: { type: 'busy' },
-      notice: 'Checking…',
-      logText: '',
-      check: { index: 0, scopes },
-    }));
+    setModel((current) =>
+      quiet
+        ? { ...current, notice: 'Checking updates…', check: { index: 0, scopes } }
+        : { ...current, phase: { type: 'busy' }, notice: 'Checking…', logText: '', check: { index: 0, scopes } },
+    );
     let updates = { ...snapshot.updates };
     const problems: string[] = [];
     for (const [i, target] of targets.entries()) {
@@ -229,13 +233,13 @@ function Shell(props: {
       const args = buildCheckArgs(target);
       const cwd = projectCwd(target, homedir());
       const header = `\n$ ${formatCommandLine(args, cwd)}\n`;
-      noteChunk(job, header);
+      if (!quiet) noteChunk(job, header);
       const result = await runSkills(args, {
         cwd,
         signal,
         timeoutMs: 180_000,
         onChunk: (chunk) => {
-          noteChunk(job, chunk);
+          if (!quiet) noteChunk(job, chunk);
           for (const name of parseCheckOutput(chunk).outdated) {
             setModel((current) => {
               if (!current.check) return current;
@@ -273,7 +277,16 @@ function Shell(props: {
     const outdated = Object.values(updates).filter((state) => state === 'outdated').length;
     const notice =
       problems[0] ?? (outdated > 0 ? `${outdated} update${outdated === 1 ? '' : 's'} available` : 'Up to date');
-    setModel((current) => ({ ...current, phase: { type: 'check' }, updates, notice }));
+    setModel((current) =>
+      quiet
+        ? {
+            ...current,
+            updates,
+            // Only replace the line we wrote; anything the user did meanwhile wins.
+            notice: current.notice === 'Checking updates…' ? notice : current.notice,
+          }
+        : { ...current, phase: { type: 'check' }, updates, notice },
+    );
   };
 
   const runUpdates = async (
@@ -618,6 +631,16 @@ function Shell(props: {
       abortRef.current?.abort();
     };
   }, []);
+
+  // Entering the TUI is reason enough to ask upstream: the arrows are there
+  // before anyone presses `c`.
+  const autoCheckRef = useRef(false);
+  useEffect(() => {
+    if (props.restore || autoCheckRef.current) return;
+    if (model.phase.type !== 'browse' || model.scan !== null || model.skills.length === 0) return;
+    autoCheckRef.current = true;
+    void runCheck(model, { quiet: true });
+  }, [model]);
 
   /** Dev mode: hand the snapshot to the loader, which mounts a fresh app. */
   const reloadUi = (): void => {
