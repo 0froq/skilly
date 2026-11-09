@@ -10,6 +10,7 @@ import { planCoverage } from './coverage.js';
 import { applyCoveragePlan } from './coverage-apply.js';
 import { agentSkillDirs, scanAgentEntries, type AgentEntryKind } from './layout.js';
 import { listScopeSkills, refreshAll } from './load.js';
+import { mapPool } from './pool.js';
 import { performBatchRemoval, purgeSkillDirectory, replaceScopeSkills, withRemoval } from './removal.js';
 import { performSync } from './sync.js';
 import {
@@ -216,19 +217,28 @@ function Shell(props: {
       outdated: [],
       note: null,
     }));
+    const progress = (done: number): string => `Checking updates… ${done}/${targets.length}`;
     setModel((current) =>
       quiet
-        ? { ...current, notice: 'Checking updates…', check: { index: 0, scopes } }
-        : { ...current, phase: { type: 'busy' }, notice: 'Checking…', logText: '', check: { index: 0, scopes } },
+        ? { ...current, notice: progress(0), check: { index: 0, scopes, running: true } }
+        : {
+            ...current,
+            phase: { type: 'busy' },
+            notice: 'Checking…',
+            logText: '',
+            check: { index: 0, scopes, running: true },
+          },
     );
     let updates = { ...snapshot.updates };
     const problems: string[] = [];
-    for (const [i, target] of targets.entries()) {
+    // Scopes are independent, so they run together. Four at a time keeps the
+    // network busy without spawning a `npx` per project all at once.
+    await mapPool(targets, 4, async (target, i) => {
       if (!alive(job)) return;
       setModel((current) => {
         if (!current.check) return current;
         const next = current.check.scopes.map((scope, at) => (at === i ? { ...scope, state: 'running' as const } : scope));
-        return { ...current, check: { index: i, scopes: next } };
+        return { ...current, check: { ...current.check, index: i, scopes: next } };
       });
       const args = buildCheckArgs(target);
       const cwd = projectCwd(target, homedir());
@@ -247,7 +257,7 @@ function Shell(props: {
               if (!scope || scope.outdated.includes(name)) return current;
               const next = [...current.check.scopes];
               next[i] = { ...scope, outdated: [...scope.outdated, name] };
-              return { ...current, check: { index: i, scopes: next } };
+              return { ...current, check: { ...current.check, index: i, scopes: next } };
             });
           }
         },
@@ -262,31 +272,45 @@ function Shell(props: {
         note = message;
       }
       const parsed = parseCheckOutput(result.stdout);
+      // One scope at a time, so its arrows land as soon as it is answered.
       updates = applyCheck(snapshot.skills, updates, target, parsed.outdated);
+      const answered = updates;
       setModel((current) => {
-        if (!current.check) return current;
-        const scope = current.check.scopes[i];
-        if (!scope) return current;
-        const next = [...current.check.scopes];
-        const outdated = scope.outdated.length > 0 ? scope.outdated : parsed.outdated;
-        next[i] = { ...scope, state, outdated, note };
-        return { ...current, check: { index: i + 1, scopes: next } };
+        const next = current.check?.scopes.slice();
+        if (next) {
+          const scope = next[i];
+          if (scope) {
+            const outdated = scope.outdated.length > 0 ? scope.outdated : parsed.outdated;
+            next[i] = { ...scope, state, outdated, note };
+          }
+        }
+        const finished = next
+          ? next.filter((scope) => scope.state === 'done' || scope.state === 'failed').length
+          : (current.check?.index ?? 0);
+        return {
+          ...current,
+          updates: answered,
+          check: current.check && next ? { ...current.check, index: finished, scopes: next } : current.check,
+          notice: quiet ? progress(finished) : current.notice,
+        };
       });
-    }
+    });
     if (!alive(job)) return;
     const outdated = Object.values(updates).filter((state) => state === 'outdated').length;
     const notice =
       problems[0] ?? (outdated > 0 ? `${outdated} update${outdated === 1 ? '' : 's'} available` : 'Up to date');
-    setModel((current) =>
-      quiet
+    setModel((current) => {
+      const check = current.check ? { ...current.check, running: false } : current.check;
+      return quiet
         ? {
             ...current,
             updates,
+            check,
             // Only replace the line we wrote; anything the user did meanwhile wins.
-            notice: current.notice === 'Checking updates…' ? notice : current.notice,
+            notice: current.notice.startsWith('Checking updates') ? notice : current.notice,
           }
-        : { ...current, phase: { type: 'check' }, updates, notice },
-    );
+        : { ...current, phase: { type: 'check' }, updates, check, notice };
+    });
   };
 
   const runUpdates = async (

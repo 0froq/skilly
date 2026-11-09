@@ -69,6 +69,17 @@ test('the update line names what a check would say and why an update is frozen',
   );
 });
 
+test('a row says it is being checked while the check is running', () => {
+  const base = { name: 'a', scope: 'global' as const };
+  assert.equal(updateDetail(row({ ...base }), undefined, { checking: true }), 'checking…');
+  assert.equal(updateDetail(row({ ...base }), 'current', { checking: true }), 'up to date');
+  // A frozen row will never be answered, so it never claims to be checking.
+  assert.equal(
+    updateDetail(row({ ...base, source: null }), undefined, { checking: true }),
+    'not checked · frozen: no upstream source',
+  );
+});
+
 test('the detail pane prints git\'s own code for the install path', () => {
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '??' })), '??');
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '!!' })), '!!');

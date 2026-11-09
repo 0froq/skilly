@@ -633,7 +633,12 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
     ['declared', declaredDetail(props.skill)],
     ['git', gitCodeLabel(props.skill)],
     ['agents', props.skill.agents.length > 0 ? props.skill.agents.join(', ') : '—'],
-    ['update', updateDetail(props.skill, props.model.updates[props.skill.id])],
+    [
+      'update',
+      updateDetail(props.skill, props.model.updates[props.skill.id], {
+        checking: props.model.check?.running === true,
+      }),
+    ],
   ];
   const [body, setBody] = useState<string | null>(null);
   const [readState, setReadState] = useState<'loading' | 'missing' | 'ready'>('loading');

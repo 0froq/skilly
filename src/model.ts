@@ -128,6 +128,8 @@ export interface CheckScope {
 export interface CheckState {
   index: number;
   scopes: CheckScope[];
+  /** True while `npx skills check` is still walking the targets. */
+  running: boolean;
 }
 
 export interface AppModel {

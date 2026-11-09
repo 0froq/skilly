@@ -44,15 +44,22 @@ export function updateMark(outdated: boolean): string {
 export function updateDetail(
   skill: Pick<SkillRow, 'source' | 'scope' | 'lockInHead' | 'lockState'>,
   state: UpdateState | undefined,
+  options: { checking?: boolean } = {},
 ): string {
+  const frozen = !skill.source
+    ? 'frozen: no upstream source'
+    : skill.scope !== 'global' && skill.lockInHead
+      ? `frozen: ${skill.lockState === 'working' ? 'the project has a lock file' : 'the lock is committed in HEAD'}`
+      : null;
   const label =
-    state === 'outdated' ? 'update available' : state === 'current' ? 'up to date' : 'not checked';
-  if (!skill.source) return `${label} · frozen: no upstream source`;
-  if (skill.scope !== 'global' && skill.lockInHead) {
-    const where = skill.lockState === 'working' ? 'the project has a lock file' : 'the lock is committed in HEAD';
-    return `${label} · frozen: ${where}`;
-  }
-  return label;
+    state === 'outdated'
+      ? 'update available'
+      : state === 'current'
+        ? 'up to date'
+        : !frozen && options.checking
+          ? 'checking…'
+          : 'not checked';
+  return frozen ? `${label} · ${frozen}` : label;
 }
 
 /**
