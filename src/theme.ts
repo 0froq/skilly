@@ -14,3 +14,9 @@ export const LIG = {
   action: '#e6964f',
   strong: 'whiteBright',
 } as const;
+
+/**
+ * fzf's current-line pair, so the active row reads like fzf's.
+ * The 256-colour dark theme is 236 on 254, the light theme 251 on 237.
+ */
+export const CURRENT = { bg: 'ansi256(236)', fg: 'ansi256(254)' } as const;

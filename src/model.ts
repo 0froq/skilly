@@ -303,21 +303,6 @@ export function cycleScope(current: ScopeFilter, projects: readonly string[], di
   return order[next] ?? { kind: 'all' };
 }
 
-export function updateLabel(state: UpdateState | undefined): string {
-  switch (state) {
-    case 'outdated':
-      return 'update available';
-    case 'current':
-      return 'up to date';
-    case undefined:
-      return 'not checked';
-    default: {
-      const unreachable: never = state;
-      return unreachable;
-    }
-  }
-}
-
 export function compareSkills(a: SkillRow, b: SkillRow): number {
   if (a.scope !== b.scope) return a.scope === 'global' ? -1 : 1;
   const project = (a.projectPath ?? '').localeCompare(b.projectPath ?? '');

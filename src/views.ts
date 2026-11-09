@@ -1,17 +1,17 @@
 import { basename } from 'node:path';
 import type { AgentEntryKind } from './layout.js';
-import type { SkillRow } from './model.js';
+import type { SkillRow, UpdateState } from './model.js';
 import { shortenPath } from './text.js';
 
 /** E2: the row icon carries declaration, never health. */
 export function declaredGlyph(declaredBy: SkillRow['declaredBy']): string {
   switch (declaredBy) {
     case 'package':
-      return '●';
+      return 'P';
     case 'lock':
-      return '○';
+      return 'L';
     default:
-      return '·';
+      return '';
   }
 }
 
@@ -31,15 +31,40 @@ export function declaredDetail(skill: SkillRow): string {
 }
 
 /** E2: colour is health only, so it never competes with the declaration glyph. */
+/**
+ * Colour is health only: broken, dirty, unknown. A healthy row stays uncoloured,
+ * and every other dimension (declaration, update, upstream) uses a glyph instead.
+ */
 export function healthColor(
   skill: Pick<SkillRow, 'status' | 'workspace'>,
-  outdated: boolean,
-): 'red' | 'magenta' | 'yellow' | 'gray' | undefined {
+): 'red' | 'yellow' | 'gray' | undefined {
   if (skill.status === 'missing') return 'red';
-  if (outdated) return 'magenta';
   if (skill.workspace === 'dirty') return 'yellow';
   if (skill.status === 'unknown') return 'gray';
   return undefined;
+}
+
+/** An update is not health, so it marks the name instead of colouring the row. */
+export function updateMark(outdated: boolean): string {
+  return outdated ? '↑' : '';
+}
+
+/**
+ * The detail-pane update line: what a check would say, plus why an update is
+ * refused (A1, A3). The lock that git already tracks stays frozen.
+ */
+export function updateDetail(
+  skill: Pick<SkillRow, 'source' | 'scope' | 'lockInHead' | 'lockState'>,
+  state: UpdateState | undefined,
+): string {
+  const label =
+    state === 'outdated' ? 'update available' : state === 'current' ? 'up to date' : 'not checked';
+  if (!skill.source) return `${label} · frozen: no upstream source`;
+  if (skill.scope !== 'global' && skill.lockInHead) {
+    const where = skill.lockState === 'working' ? 'the project has a lock file' : 'the lock is committed in HEAD';
+    return `${label} · frozen: ${where}`;
+  }
+  return label;
 }
 
 /** `git tracked` is detail-pane information only (E2). */

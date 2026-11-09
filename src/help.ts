@@ -32,13 +32,12 @@ export const FOOTER =
 
 /** Meaning of the row glyphs, colours and section lock marks (E2). */
 export const MARK_HELP: readonly KeyHelp[] = [
-  { keys: '●', label: 'package: version pinned by a dependency tree' },
-  { keys: '○', label: 'lock: version pinned by skills-lock.json' },
-  { keys: '·', label: 'no install information' },
+  { keys: 'P', label: 'package: declared by package.json' },
+  { keys: 'L', label: 'lock: declared by skills-lock.json only' },
   { keys: '⚿', label: 'section lock is committed in HEAD' },
   { keys: '⚿̸', label: 'section lock exists only in the working tree' },
   { keys: 'red', label: 'missing on disk' },
-  { keys: 'magenta', label: 'upstream has a newer version' },
-  { keys: 'yellow', label: 'workspace=dirty, or a space mark' },
-  { keys: 'gray', label: 'status unknown' },
+  { keys: 'yellow', label: 'dirty: uncommitted changes in the working tree' },
+  { keys: 'gray', label: 'unknown: git could not tell' },
+  { keys: '↑', label: 'upstream has a newer version' },
 ];

@@ -10,6 +10,8 @@ import {
   healthColor,
   removeConfirmation,
   removeConfirmationLines,
+  updateDetail,
+  updateMark,
 } from './views.js';
 
 function row(overrides: Partial<SkillRow> & Pick<SkillRow, 'name' | 'scope'>): SkillRow {
@@ -32,9 +34,9 @@ function row(overrides: Partial<SkillRow> & Pick<SkillRow, 'name' | 'scope'>): S
 }
 
 test('the row glyph follows the declaration, not health (E2)', () => {
-  assert.equal(declaredGlyph('package'), '●');
-  assert.equal(declaredGlyph('lock'), '○');
-  assert.equal(declaredGlyph(undefined), '·');
+  assert.equal(declaredGlyph('package'), 'P');
+  assert.equal(declaredGlyph('lock'), 'L');
+  assert.equal(declaredGlyph(undefined), '');
 });
 
 test('the detail pane names the declaring file', () => {
@@ -47,12 +49,30 @@ test('the detail pane names the declaring file', () => {
   assert.equal(declaredDetail(row({ name: 'demo', scope: 'global' })), 'no install info');
 });
 
-test('colour is health only, with missing above outdated above dirty above unknown (E2)', () => {
-  assert.equal(healthColor(row({ name: 'a', scope: 'global', workspace: 'dirty' }), false), 'yellow');
-  assert.equal(healthColor(row({ name: 'a', scope: 'global', status: 'missing', workspace: 'dirty' }), false), 'red');
-  assert.equal(healthColor(row({ name: 'a', scope: 'global', status: 'unknown' }), false), 'gray');
-  assert.equal(healthColor(row({ name: 'a', scope: 'global' }), true), 'magenta');
-  assert.equal(healthColor(row({ name: 'a', scope: 'global', workspace: 'visible' }), false), undefined);
+test('colour is health only: missing, dirty, unknown, everything else quiet (A)', () => {
+  assert.equal(healthColor(row({ name: 'a', scope: 'global', workspace: 'dirty' })), 'yellow');
+  assert.equal(healthColor(row({ name: 'a', scope: 'global', status: 'missing', workspace: 'dirty' })), 'red');
+  assert.equal(healthColor(row({ name: 'a', scope: 'global', status: 'unknown' })), 'gray');
+  assert.equal(healthColor(row({ name: 'a', scope: 'global', source: null })), undefined);
+  assert.equal(healthColor(row({ name: 'a', scope: 'global', workspace: 'visible' })), undefined);
+  assert.equal(updateMark(true), '↑');
+  assert.equal(updateMark(false), '');
+});
+
+test('the update line names what a check would say and why an update is frozen', () => {
+  const base = { name: 'a', scope: 'project' as const, projectPath: '/work/app', source: '0froq/pack' };
+  assert.equal(updateDetail(row({ ...base }), undefined), 'not checked');
+  assert.equal(updateDetail(row({ ...base }), 'outdated'), 'update available');
+  assert.equal(updateDetail(row({ ...base }), 'current'), 'up to date');
+  assert.equal(updateDetail(row({ ...base, source: null }), undefined), 'not checked · frozen: no upstream source');
+  assert.equal(
+    updateDetail(row({ ...base, lockInHead: true, lockState: 'committed' }), undefined),
+    'not checked · frozen: the lock is committed in HEAD',
+  );
+  assert.equal(
+    updateDetail(row({ ...base, lockInHead: true, lockState: 'working' }), undefined),
+    'not checked · frozen: the project has a lock file',
+  );
 });
 
 test('the detail pane separates git tracked from the rest of git state', () => {

@@ -1,7 +1,7 @@
 import { Box, Text, useInput } from 'ink';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { readSkillDocument } from './blurb.js';
-import { listWindow, type SkillListEntry } from './groups.js';
+import { listWindow, sectionSkills, type SkillListEntry } from './groups.js';
 import { layoutHint, layoutLabel } from './layout.js';
 import { renderMarkdown, type MdLine } from './markdown.js';
 import { FOOTER, KEY_HELP, MARK_HELP } from './help.js';
@@ -11,15 +11,14 @@ import {
   selectedEntry,
   selectedSkill,
   selectedSkills,
-  updateLabel,
   visibleSkills,
   type AppModel,
   type SkillRow,
 } from './model.js';
 import { removalTargets } from './reduce.js';
 import { scopeChoices } from './targets.js';
-import { clipEnd, clipStart, shortenPath, stripNpmNoise, tailLines } from './text.js';
-import { LIG } from './theme.js';
+import { clipEnd, clipStart, padTo, shortenPath, stripNpmNoise, tailLines } from './text.js';
+import { CURRENT, LIG } from './theme.js';
 import {
   agentStateColor,
   agentStateLabel,
@@ -31,9 +30,19 @@ import {
   healthColor,
   promoteKey,
   removeConfirmationLines,
+  updateDetail,
+  updateMark,
 } from './views.js';
 
-export function Screen(props: { model: AppModel; version: string; columns: number; rows: number }) {
+export interface ScreenProps {
+  model: AppModel;
+  version: string;
+  columns: number;
+  rows: number;
+  dev?: boolean;
+}
+
+export function Screen(props: ScreenProps) {
   const phase = props.model.phase.type;
   switch (phase) {
     case 'help':
@@ -70,7 +79,7 @@ export function Screen(props: { model: AppModel; version: string; columns: numbe
   }
 }
 
-function HelpScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
+function HelpScreen(props: ScreenProps) {
   return (
     <Frame {...props} title="Help">
       <Text>skilly shells out to npx skills. Installs stay symlinked; --copy is never passed.</Text>
@@ -81,6 +90,12 @@ function HelpScreen(props: { model: AppModel; version: string; columns: number; 
           {item.label}
         </Text>
       ))}
+      {props.dev ? (
+        <Text>
+          <Text color={LIG.accent}>{'R'.padEnd(10)}</Text>
+          Reload every src module from disk and keep the current state (dev mode)
+        </Text>
+      ) : null}
       <Text> </Text>
       <Text color="gray">marks</Text>
       {MARK_HELP.map((item) => (
@@ -434,9 +449,11 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
   const inner = Math.max(1, listHeight - 2);
   const entries = listEntries(model);
   const windowRows = listWindow(entries, model.selected, inner);
+  const section = sectionSkills(entries, model.selected);
   const scope = scopeText(model);
   const marked = new Set(model.marked);
-  const lineWidth = Math.max(10, (stacked ? columns : listWidth) - 4);
+  // One cell of padding on each side of a row: the list insets the left, the width leaves the right.
+  const lineWidth = Math.max(10, (stacked ? columns : listWidth) - 2);
   const detailRows = Math.max(8, (stacked ? Math.max(6, bodyHeight - listHeight - 1) : listHeight) - 2);
   const detailColumns = Math.max(24, (stacked ? columns : columns - listWidth) - 4);
 
@@ -449,21 +466,23 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
           height={listHeight}
           flexShrink={0}
           flexDirection="column"
-          paddingLeft={2}
+          paddingLeft={1}
         >
           {windowRows.length === 0 ? <Text color="gray">No skills</Text> : null}
           {windowRows.map((row) => {
             const focused = sameEntry(row, entry);
+            const marker = focused ? '▌' : ' ';
             if (row.kind === 'header') {
               return (
                 <Text
                   key={row.id}
                   bold
                   wrap="truncate"
-                  color={focused ? 'black' : LIG.accent}
-                  backgroundColor={focused ? 'gray' : undefined}
+                  color={LIG.accent}
+                  backgroundColor={focused ? CURRENT.bg : undefined}
                 >
-                  {clipEnd(row.label, lineWidth).padEnd(focused ? lineWidth : 0)}
+                  <Text color={focused ? LIG.accent : undefined}>{marker}</Text>
+                  {padTo(` ${clipEnd(row.label, lineWidth - 3)}`, focused ? lineWidth - 1 : 0)}
                 </Text>
               );
             }
@@ -474,6 +493,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
                 selected={focused}
                 marked={marked.has(row.skill.id)}
                 width={lineWidth}
+                inSection={section.has(row.skill.id)}
                 outdated={model.updates[row.skill.id] === 'outdated'}
               />
             );
@@ -595,18 +615,27 @@ function workspaceLabel(state: SkillRow['workspace']): string {
   }
 }
 
-function SkillLine(props: { skill: SkillRow; selected: boolean; marked: boolean; width: number; outdated: boolean }) {
+function SkillLine(props: {
+  skill: SkillRow;
+  selected: boolean;
+  marked: boolean;
+  width: number;
+  outdated: boolean;
+  inSection: boolean;
+}) {
   const declared = declaredGlyph(props.skill.declaredBy);
-  const name = clipEnd(props.skill.name, Math.max(1, props.width - 4));
-  const line = `${declared} ${name}`.padEnd(props.width).slice(0, props.width);
-  const color = props.selected
-    ? 'black'
-    : props.marked
-      ? 'yellow'
-      : healthColor(props.skill, props.outdated);
+  const updated = updateMark(props.outdated);
+  const name = clipEnd(props.skill.name, Math.max(1, props.width - 7 - (updated ? 2 : 0)));
+  // One cell of padding before the background ends, so a clipped `…` never touches it.
+  const body = padTo(`   ${declared || ' '} ${name}${updated ? ` ${updated}` : ''}`, props.width - 1);
+  const color = props.selected ? CURRENT.fg : healthColor(props.skill);
+  // The left bar alone says why a row stands out: cursor, space mark, section member.
+  const bar = props.selected || props.marked || props.inSection ? '▌' : ' ';
+  const barColor = props.selected ? LIG.accent : props.marked || props.inSection ? CURRENT.bg : undefined;
   return (
-    <Text wrap="truncate" backgroundColor={props.selected ? 'gray' : undefined} color={color}>
-      {line}
+    <Text wrap="truncate" backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
+      <Text color={barColor}>{bar}</Text>
+      {body}
     </Text>
   );
 }
@@ -623,7 +652,7 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
     ['git', workspaceLabel(props.skill.workspace)],
     ['git tracked', gitTrackedDetail(props.skill)],
     ['agents', props.skill.agents.length > 0 ? props.skill.agents.join(', ') : '—'],
-    ['status', `${props.skill.status} · ${updateLabel(props.model.updates[props.skill.id])}`],
+    ['update', updateDetail(props.skill, props.model.updates[props.skill.id])],
   ];
   const [body, setBody] = useState<string | null>(null);
   const [readState, setReadState] = useState<'loading' | 'missing' | 'ready'>('loading');
