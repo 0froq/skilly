@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { skillId, type SkillRow } from './model.js';
-import { performRemoval, removalHint, replaceScopeSkills, type RemovalCall } from './removal.js';
+import {
+  performRemoval,
+  removalHint,
+  removalTargets,
+  replaceScopeSkills,
+  unlinkCanonicalSkillSymlink,
+  type RemovalCall,
+} from './removal.js';
 import type { SkillsResult } from './skills-cli.js';
 
 function row(name: string, scope: 'global' | 'project', projectPath: string | null): SkillRow {
@@ -20,8 +27,10 @@ function row(name: string, scope: 'global' | 'project', projectPath: string | nu
     sourceUrl: null,
     sourceType: null,
     status: 'untracked',
-    layout: { kind: 'directory', target: null, agentSymlinks: 0, agentCopies: 0 },
+    layout: { kind: 'directory', target: null, canonical: false },
     blurb: null,
+    lockInHead: false,
+    workspace: 'unknown',
   };
 }
 
@@ -143,7 +152,7 @@ test('an untracked canonical symlink is unlinked and the source stays', async ()
   await symlink(source, linkB, 'dir');
   const selected = row('linked-pet', 'project', projectA);
   selected.path = linkA;
-  selected.layout = { kind: 'symlink', target: source, agentSymlinks: 0, agentCopies: 0 };
+  selected.layout = { kind: 'symlink', target: source, canonical: true };
   let lists = 0;
   const calls: string[] = [];
   const outcome = await performRemoval({
@@ -200,7 +209,7 @@ test('a real directory, a tracked symlink, a retargeted link, and a failed unlin
   const tracked = row('tracked-link', 'project', project);
   tracked.status = 'tracked';
   tracked.path = trackedLink;
-  tracked.layout = { kind: 'symlink', target: source, agentSymlinks: 0, agentCopies: 0 };
+  tracked.layout = { kind: 'symlink', target: source, canonical: true };
   const trackedOutcome = await performRemoval({
     skill: tracked,
     skills: [tracked],
@@ -214,7 +223,7 @@ test('a real directory, a tracked symlink, a retargeted link, and a failed unlin
   await symlink(otherSource, moved, 'dir');
   const stale = row('moved-link', 'project', project);
   stale.path = moved;
-  stale.layout = { kind: 'symlink', target: source, agentSymlinks: 0, agentCopies: 0 };
+  stale.layout = { kind: 'symlink', target: source, canonical: true };
   const staleOutcome = await performRemoval({
     skill: stale,
     skills: [stale],
@@ -231,7 +240,7 @@ test('a real directory, a tracked symlink, a retargeted link, and a failed unlin
   await chmod(skillsDir, 0o555);
   const blockedSkill = row('blocked-link', 'project', project);
   blockedSkill.path = blocked;
-  blockedSkill.layout = { kind: 'symlink', target: source, agentSymlinks: 0, agentCopies: 0 };
+  blockedSkill.layout = { kind: 'symlink', target: source, canonical: true };
   try {
     const blockedOutcome = await performRemoval({
       skill: blockedSkill,
@@ -316,7 +325,7 @@ test('real skills CLI removes a tracked install and unlinks only a missed manual
   tracked.path = join(projectA, '.agents', 'skills', 'hatch-pet');
   const linked = row('linked-pet', 'project', projectB);
   linked.path = join(projectB, '.agents', 'skills', 'linked-pet');
-  linked.layout = { kind: 'symlink', target: realSkill, agentSymlinks: 0, agentCopies: 0 };
+  linked.layout = { kind: 'symlink', target: realSkill, canonical: true };
   const spaced = row('hatch pet', 'project', projectB);
   spaced.path = join(projectB, '.agents', 'skills', 'hatch pet');
 
@@ -342,4 +351,77 @@ test('real skills CLI removes a tracked install and unlinks only a missed manual
   assert.match(keptSpace.notice, /Not removed/);
   assert.equal(await exists(join(projectB, '.agents', 'skills', 'hatch pet')), true);
   assert.equal(keptSpace.skills.some((skill) => skill.name === 'hatch pet'), true);
+});
+
+test('package, lock, and committed rows are all removable (A1)', () => {
+  const fromPackage = row('from-package', 'project', '/work/a');
+  fromPackage.declaredBy = 'package';
+
+  const committed = row('committed', 'project', '/work/a');
+  committed.workspace = 'tracked';
+
+  const committedDirty = row('committed-dirty', 'project', '/work/a');
+  committedDirty.workspace = 'dirty';
+
+  const fromLock = row('from-lock', 'project', '/work/a');
+  fromLock.declaredBy = 'lock';
+
+  const handMade = row('hand-made', 'global', null);
+  handMade.workspace = 'visible';
+
+  const skills = [fromPackage, committed, committedDirty, fromLock, handMade];
+  const targets = removalTargets({
+    skills,
+    scope: { kind: 'all' },
+    query: '',
+    selected: 0,
+    marked: skills.map((skill) => skill.id),
+  });
+  assert.deepEqual(
+    targets.map((skill) => skill.name),
+    ['from-package', 'committed', 'committed-dirty', 'from-lock', 'hand-made'],
+  );
+});
+
+test('a path committed to git is never unlinked, even when the CLI calls it untracked (A4)', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'skilly-unlink-tracked-'));
+  const home = join(base, 'home');
+  const source = join(base, 'source');
+  const project = join(base, 'proj');
+  const link = join(project, '.agents', 'skills', 'linked-pet');
+  await mkdir(source, { recursive: true });
+  await mkdir(home, { recursive: true });
+  await mkdir(join(project, '.agents', 'skills'), { recursive: true });
+  await writeFile(join(source, 'SKILL.md'), '# linked-pet\n');
+  await symlink(source, link, 'dir');
+
+  // status says untracked, workspace says tracked: workspace wins.
+  const skill = row('linked-pet', 'project', project);
+  skill.path = link;
+  skill.layout = { kind: 'symlink', target: source, canonical: true };
+  skill.workspace = 'tracked';
+
+  assert.deepEqual(await unlinkCanonicalSkillSymlink(skill, home), { ok: false, reason: 'path is committed to git' });
+  assert.equal(await readlink(link), source);
+});
+
+test('a dirty tracked path counts as committed, so it is never unlinked either (A4)', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'skilly-unlink-dirty-'));
+  const home = join(base, 'home');
+  const source = join(base, 'source');
+  const project = join(base, 'proj');
+  const link = join(project, '.agents', 'skills', 'linked-pet');
+  await mkdir(source, { recursive: true });
+  await mkdir(home, { recursive: true });
+  await mkdir(join(project, '.agents', 'skills'), { recursive: true });
+  await writeFile(join(source, 'SKILL.md'), '# linked-pet\n');
+  await symlink(source, link, 'dir');
+
+  const skill = row('linked-pet', 'project', project);
+  skill.path = link;
+  skill.layout = { kind: 'symlink', target: source, canonical: true };
+  skill.workspace = 'dirty';
+
+  assert.deepEqual(await unlinkCanonicalSkillSymlink(skill, home), { ok: false, reason: 'path is committed to git' });
+  assert.equal(await readlink(link), source);
 });
