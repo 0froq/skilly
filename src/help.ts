@@ -30,10 +30,8 @@ export const KEY_HELP: readonly KeyHelp[] = [
 export const FOOTER =
   'j/k move  space mark  f scope  / filter  r refresh  c check  u/U update  d remove  a add  S sync  v cover  p plan  g globs  l log  ? help  q quit';
 
-/** Meaning of the row glyphs, colours and section lock marks (E2). */
+/** Meaning of the row colours, update mark and section lock marks (E2). */
 export const MARK_HELP: readonly KeyHelp[] = [
-  { keys: 'P', label: 'package: declared by package.json' },
-  { keys: 'L', label: 'lock: declared by skills-lock.json only' },
   { keys: '⚿', label: 'section lock is committed in HEAD' },
   { keys: '⚿̸', label: 'section lock exists only in the working tree' },
   { keys: 'red', label: 'declared, not installed: in the lock or in a dependency' },

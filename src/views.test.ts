@@ -4,7 +4,6 @@ import { skillId, type SkillRow } from './model.js';
 import {
   agentStateLabel,
   declaredDetail,
-  declaredGlyph,
   gitCodeLabel,
   gitTrackedNote,
   healthColor,
@@ -33,12 +32,6 @@ function row(overrides: Partial<SkillRow> & Pick<SkillRow, 'name' | 'scope'>): S
     ...overrides,
   };
 }
-
-test('the row glyph follows the declaration, not health (E2)', () => {
-  assert.equal(declaredGlyph('package'), 'P');
-  assert.equal(declaredGlyph('lock'), 'L');
-  assert.equal(declaredGlyph(undefined), '');
-});
 
 test('the detail pane names the declaring file', () => {
   assert.equal(declaredDetail(row({ name: 'demo', scope: 'project', declaredBy: 'package' })), 'package (pack)');

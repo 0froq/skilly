@@ -3,18 +3,6 @@ import type { AgentEntryKind } from './layout.js';
 import type { SkillRow, UpdateState } from './model.js';
 import { shortenPath } from './text.js';
 
-/** E2: the row icon carries declaration, never health. */
-export function declaredGlyph(declaredBy: SkillRow['declaredBy']): string {
-  switch (declaredBy) {
-    case 'package':
-      return 'P';
-    case 'lock':
-      return 'L';
-    default:
-      return '';
-  }
-}
-
 /** The detail-pane wording for the declaration, e.g. `lock (x18n skills-lock.json)`. */
 export function declaredDetail(skill: SkillRow): string {
   switch (skill.declaredBy) {

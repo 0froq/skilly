@@ -23,7 +23,6 @@ import {
   agentStateLabel,
   conflictKey,
   declaredDetail,
-  declaredGlyph,
   gitCodeLabel,
   gitTrackedNote,
   healthColor,
@@ -607,11 +606,10 @@ function SkillLine(props: {
   outdated: boolean;
   inSection: boolean;
 }) {
-  const declared = declaredGlyph(props.skill.declaredBy);
   const updated = updateMark(props.outdated);
-  const name = clipEnd(props.skill.name, Math.max(1, props.width - 7 - (updated ? 2 : 0)));
+  const name = clipEnd(props.skill.name, Math.max(1, props.width - 5 - (updated ? 2 : 0)));
   // One cell of padding before the background ends, so a clipped `…` never touches it.
-  const body = padTo(`   ${declared || ' '} ${name}${updated ? ` ${updated}` : ''}`, props.width - 1);
+  const body = padTo(`   ${name}${updated ? ` ${updated}` : ''}`, props.width - 1);
   const color = props.selected ? CURRENT.fg : healthColor(props.skill);
   // The left bar alone says why a row stands out: cursor, space mark, section member.
   const bar = props.selected || props.marked || props.inSection ? '▌' : ' ';
