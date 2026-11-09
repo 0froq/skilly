@@ -22,6 +22,13 @@ test('frontmatter with no body stays empty', () => {
   assert.equal(doc.body, null);
 });
 
+test('a folded description block is joined into one line', () => {
+  const doc = splitSkillMarkdown(
+    '---\ndescription: >\n  Forces the laziest\n  solution that works.\nlicense: MIT\n---\nbody\n',
+  );
+  assert.equal(doc.description, 'Forces the laziest solution that works.');
+});
+
 test('body lines wrap inside the detail width', () => {
   assert.deepEqual(wrapText('one two three four', 8), ['one two', 'three', 'four']);
 });

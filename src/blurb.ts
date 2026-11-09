@@ -63,8 +63,26 @@ export async function readSkillBlurb(skillPath: string | null): Promise<string |
 }
 
 function descriptionFromFrontmatter(front: string): string | null {
-  const line = front.split(/\r?\n/).find((item) => item.startsWith('description:'));
-  if (!line) return null;
-  const value = line.slice('description:'.length).trim().replace(/^['"]|['"]$/g, '');
-  return value.length > 0 ? value : null;
+  const lines = front.split(/\r?\n/);
+  const index = lines.findIndex((item) => item.startsWith('description:'));
+  if (index < 0) return null;
+  const inline = clean(lines[index]?.slice('description:'.length) ?? '');
+  if (inline !== null && !BLOCK_MARKERS.has(inline)) return inline;
+  const block: string[] = [];
+  for (const line of lines.slice(index + 1)) {
+    if (line.trim().length === 0) {
+      if (block.length > 0) break;
+      continue;
+    }
+    if (!/^\s/.test(line)) break;
+    block.push(line.trim());
+  }
+  return clean(block.join(' '));
+}
+
+const BLOCK_MARKERS = new Set(['>', '>-', '>+', '|', '|-', '|+']);
+
+function clean(value: string): string | null {
+  const trimmed = value.trim().replace(/^['"]|['"]$/g, '');
+  return trimmed.length > 0 ? trimmed : null;
 }
