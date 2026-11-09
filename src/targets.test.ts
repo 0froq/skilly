@@ -15,8 +15,10 @@ function row(name: string, scope: 'global' | 'project', status: SkillRow['status
     sourceUrl: null,
     sourceType: null,
     status,
-    layout: { kind: 'missing', target: null, agentSymlinks: 0, agentCopies: 0 },
+    layout: { kind: 'missing', target: null, canonical: false },
     blurb: null,
+    lockInHead: false,
+    workspace: 'unknown',
   };
 }
 
@@ -26,12 +28,47 @@ test('check and update targets follow the active scope', () => {
     row('beta', 'project', 'tracked', '/work/app'),
     row('gamma', 'project', 'untracked', '/work/app'),
   ];
-  assert.deepEqual(checkTargets({ skills, scope: { kind: 'all' }, query: '' }).map((target) => target.projectPath), [
+  assert.deepEqual(checkTargets({ skills, scope: { kind: 'all' }, query: '', marked: [] }).map((target) => target.projectPath), [
     null,
     '/work/app',
   ]);
-  assert.deepEqual(updateAllTargets({ skills, scope: { kind: 'project', path: '/work/app' }, query: 'beta' }), [
+  assert.deepEqual(updateAllTargets({ skills, scope: { kind: 'project', path: '/work/app' }, query: 'beta', marked: [] }), [
     { global: false, projectPath: '/work/app', names: ['beta'] },
   ]);
-  assert.deepEqual(updateAllTargets({ skills, scope: { kind: 'all' }, query: 'gamma' }), []);
+  assert.deepEqual(updateAllTargets({ skills, scope: { kind: 'all' }, query: 'gamma', marked: [] }), []);
+});
+
+test('check targets are never gated by update eligibility', () => {
+  const noSource = row('alpha', 'global', 'untracked', null);
+  assert.deepEqual(checkTargets({ skills: [noSource], scope: { kind: 'global' }, query: '', marked: [] }), [
+    { global: true, projectPath: null },
+  ]);
+
+  const locked = row('beta', 'project', 'tracked', '/work/app');
+  locked.lockInHead = true;
+  const orphan = row('gamma', 'project', 'untracked', '/work/other');
+  assert.deepEqual(checkTargets({ skills: [locked, orphan], scope: { kind: 'all' }, query: '', marked: [] }), [
+    { global: false, projectPath: '/work/app' },
+    { global: false, projectPath: '/work/other' },
+  ]);
+});
+
+test('update-all targets are gated by update eligibility in every scope', () => {
+  const noSource = row('alpha', 'global', 'untracked', null);
+  assert.deepEqual(updateAllTargets({ skills: [noSource], scope: { kind: 'global' }, query: '', marked: [] }), []);
+});
+
+test('a project whose lock is committed in HEAD gets no update-all target (B3)', () => {
+  const locked = row('beta', 'project', 'tracked', '/work/app');
+  locked.lockInHead = true;
+  assert.deepEqual(
+    updateAllTargets({ skills: [locked], scope: { kind: 'project', path: '/work/app' }, query: '', marked: [] }),
+    [],
+  );
+
+  const global = row('alpha', 'global', 'tracked', null);
+  assert.deepEqual(
+    updateAllTargets({ skills: [locked, global], scope: { kind: 'all' }, query: '', marked: [] }).map((target) => target.projectPath),
+    [null],
+  );
 });
