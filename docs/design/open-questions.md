@@ -73,10 +73,12 @@ recorded, `dropped` = decided against.
   six global rows are in it and all six carry a `source`. Corrected total:
   `package=10`, `lock=70`, `none=0`.
 - **B2 (settled).** `declaredBy?: 'package' | 'lock'`, absent meaning no install
-  information at all (matches A1). The project lock flavour is not stored on a
-  row: `performSync` probes it per call with `isSkillsNpmProject()` and chooses
-  between `experimental_sync` and `experimental_install`. Reading it fresh is
-  the same rule as C10, so there is no `lockSource` field.
+  information at all (matches A1). Which install commands a sync runs is not
+  stored on a row either: `performSync` probes the project per call (entries in
+  the lock on disk, and whether dependencies ship skills) and picks from there
+  (C4). Reading it fresh is the same rule as C10, so there is no `lockSource`
+  field. `skills-npm.config.ts` is no longer a signal: pulls.review carries one
+  while the `skills-npm` package is not even installed.
 - **B3 (settled, restated).** Update is gated by two things. First, a `source`
   must exist, otherwise there is nothing to pull from. Second, updating rewrites
   the lock, and the lock is where the upstream version is pinned, so a project
@@ -120,19 +122,26 @@ recorded, `dropped` = decided against.
   block. Excluding is reachable only through the explicit
   `skilly ignore --write`. Consequence: `PreflightAction` loses its `exclude`
   member and `preflight --fix` stops touching `.git/info/exclude`.
-- **C4 (settled).** `S` sync writes the lock and that is consistent with C1. It
-  is an explicit, user-triggered restore of the lock to HEAD, followed by an
-  install, not a silent mutation.
+- **C4 (settled, restated).** `S` sync does not touch git. It runs the install
+  commands that make the disk match what the scope declares: `experimental_install`
+  when a lock on disk has entries, `experimental_sync` when the project's
+  dependencies ship skills, both when both apply. Restoring the working-tree
+  lock to HEAD belongs to `preflight` (C7) alone; one destructive git write should
+  not have two entry points, and `S` sits next to `v` and `p` on the list, where a
+  mistyped key is easy. Writing the lock stays consistent with C1.
 - **C5 (note).** Why update is gated while install and remove are not: adding or
   removing an entry changes the set, updating replaces an existing version
   commitment. Only the second conflicts with someone else's pin.
 - **C8 (settled).** The CLI has no rebuild command. Its full command set is
   `find search init experimental_install install add use remove rm sync
   experimental_sync list ls check update upgrade`. The lock is written only as a
-  side effect of `add`, `remove` and `update`. `prune` exists only inside
-  `experimental_install`, which reads the lock and removes local entries missing
-  from it. So a deleted lock is rebuilt by re-adding from a known source, not by
-  a repair command.
+  side effect of `add`, `remove` and `update`, plus whatever the install
+  commands write. Pruning lives in `experimental_sync`, not in
+  `experimental_install`: sync removes the entries it installed itself once no
+  dependency provides them any more (`pruneStaleSkills`, skipped under
+  `--no-cleanup`), while install only adds what the lock pins and never removes.
+  Entries installed by `skills add` are left alone by both. So a deleted lock is
+  rebuilt by re-adding from a known source, not by a repair command.
 - **C9 (settled, reframes the goal).** The original purpose of skilly is
   preventing lock changes from entering a commit. Restoring the working-tree
   lock to HEAD is the feature. Anything about declarations is presentation and

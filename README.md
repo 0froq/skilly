@@ -109,7 +109,7 @@ skilly hook [path...] [--strict | --warn] [--dry-run]
 | `space` | 标记 / 取消标记，用于批量；光标在分区标题上时标记整组 |
 | `d` | 删除标记的（或选中的），二次确认 |
 | `a` | 添加（symlink，`-y`，不传 `--copy`）；在 plan 或 checklist 上应用选中的改动 |
-| `S` | 把项目跟它的声明文件同步（有 lock 先 restore 再补装；skills-npm 项目重跑 sync） |
+| `S` | 让安装匹配声明：lock 有条目就跑 `experimental_install`，依赖带了 skill 就跑 `experimental_sync`，两者都有就都跑。不动 git，不回滚 lock |
 | `p` | 检查页：生成一致性计划（dry run） |
 | `v` | 覆盖率：选中 skill 的 agent 清单 |
 | `space` / `enter` | plan：勾选 promote / 打开一个冲突 |
