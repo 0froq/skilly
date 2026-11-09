@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupSkills, listWindow, sectionLabel, sectionSkills } from './groups.js';
+import { groupSkills, listWindow, lockGlyph, sectionLabel, sectionSkills } from './groups.js';
 import { skillId, type SkillRow } from './model.js';
 
 function row(name: string, scope: 'global' | 'project', projectPath: string | null, status: SkillRow['status'] = 'tracked'): SkillRow {
@@ -53,9 +53,12 @@ test('the section header carries the lock state (E2)', () => {
   const working = row('beta', 'project', '/work/other');
   working.lockState = 'working';
   const none = row('gamma', 'project', '/work/plain');
-  assert.equal(sectionLabel(committed, '/work'), '~/app ⚿');
-  assert.equal(sectionLabel(working, '/work'), '~/other ⚿̸');
+  assert.equal(sectionLabel(committed, '/work'), '~/app');
+  assert.equal(sectionLabel(working, '/work'), '~/other');
   assert.equal(sectionLabel(none, '/work'), '~/plain');
+  assert.equal(lockGlyph('committed'), '🔒');
+  assert.equal(lockGlyph('working'), '🔓');
+  assert.equal(lockGlyph(undefined), '');
 });
 
 test('the section header stays with the selected skill', () => {

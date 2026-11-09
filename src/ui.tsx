@@ -16,7 +16,7 @@ import {
 } from './model.js';
 import { removalTargets } from './reduce.js';
 import { scopeChoices } from './targets.js';
-import { clipEnd, clipStart, padTo, shortenPath, stripNpmNoise, tailLines } from './text.js';
+import { clipEnd, clipStart, displayWidth, padTo, shortenPath, stripNpmNoise, tailLines } from './text.js';
 import { CURRENT, LIG } from './theme.js';
 import {
   agentStateColor,
@@ -471,6 +471,8 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
             const focused = sameEntry(row, entry);
             const marker = focused ? '▌' : ' ';
             if (row.kind === 'header') {
+              const lockText = row.lock ? ` ${row.lock}` : '';
+              const lockCells = displayWidth(lockText);
               return (
                 <Text
                   key={row.id}
@@ -480,7 +482,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
                   backgroundColor={focused ? CURRENT.bg : undefined}
                 >
                   <Text color={focused ? LIG.accent : undefined}>{marker}</Text>
-                  {padTo(` ${clipEnd(row.label, lineWidth - 3)}`, focused ? lineWidth - 1 : 0)}
+                  {padTo(` ${clipEnd(row.label, lineWidth - 3 - lockCells)}${lockText}`, focused ? lineWidth - 1 : 0)}
                 </Text>
               );
             }
@@ -607,9 +609,9 @@ function SkillLine(props: {
   inSection: boolean;
 }) {
   const updated = updateMark(props.outdated);
-  const name = clipEnd(props.skill.name, Math.max(1, props.width - 5 - (updated ? 2 : 0)));
+  const name = clipEnd(props.skill.name, Math.max(1, props.width - 7));
   // One cell of padding before the background ends, so a clipped `…` never touches it.
-  const body = padTo(`   ${name}${updated ? ` ${updated}` : ''}`, props.width - 1);
+  const body = padTo(`   ${updated || ' '} ${name}`, props.width - 1);
   const color = props.selected ? CURRENT.fg : healthColor(props.skill);
   // The left bar alone says why a row stands out: cursor, space mark, section member.
   const bar = props.selected || props.marked || props.inSection ? '▌' : ' ';

@@ -17,17 +17,17 @@ test('npm warn and notice lines are hidden from the scan log', () => {
   assert.match(cleaned, /keep-me/);
 });
 
-test('a combining mark paints no cell, so padding counts cells not code units', () => {
-  assert.equal(displayWidth('⚿̸'), 1);
-  assert.equal(displayWidth('⚿'), 1);
-  assert.equal(displayWidth('~/code/app ⚿̸'), 12);
-  const padded = padTo(' ~/code/app ⚿̸', 20);
+test('an emoji paints two cells, so padding counts cells not code units', () => {
+  assert.equal(displayWidth('🌿'), 2);
+  assert.equal(displayWidth('🔒'), 2);
+  assert.equal(displayWidth('~/code/app 🔒'), 13);
+  const padded = padTo(' ~/code/app 🔒', 20);
   assert.equal(displayWidth(padded), 20);
-  assert.equal(padded.length, 21);
+  assert.equal(padded.length, 20);
 });
 
 test('padding a project header ends the background on the same column as a global one', () => {
-  assert.equal(displayWidth(padTo(' global', 24)), displayWidth(padTo(' ~/code/app ⚿̸', 24)));
+  assert.equal(displayWidth(padTo(' global', 24)), displayWidth(padTo(' ~/code/app 🔒', 24)));
 });
 
 test('clip measures cells, so wide characters do not overflow', () => {

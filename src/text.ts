@@ -36,7 +36,7 @@ export function charWidth(char: string): number {
   return 1;
 }
 
-/** Cells a string occupies. `⚿̸` is two code units but one cell. */
+/** Cells a string occupies. A padlock is one code point but two cells. */
 export function displayWidth(text: string): number {
   let total = 0;
   for (const char of text) total += charWidth(char);

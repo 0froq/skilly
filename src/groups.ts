@@ -5,6 +5,8 @@ export interface SkillHeader {
   kind: 'header';
   id: string;
   label: string;
+  /** Lock state of the directory. Kept off `label` so truncation can spare it. */
+  lock: string;
 }
 
 export interface SkillItem {
@@ -17,14 +19,13 @@ export type SkillListEntry = SkillHeader | SkillItem;
 
 export function sectionLabel(skill: SkillRow, home?: string): string {
   if (skill.scope === 'global') return 'global';
-  const label = skill.projectPath ? shortenPath(skill.projectPath, home) : 'project';
-  return `${label}${lockGlyph(skill.lockState)}`;
+  return skill.projectPath ? shortenPath(skill.projectPath, home) : 'project';
 }
 
-/** E2: a committed lock is solid, a working-tree-only lock is struck. */
+/** E2: a closed lock is committed, an open one lives only in the working tree. */
 export function lockGlyph(state: SkillRow['lockState']): string {
-  if (state === 'committed') return ' ⚿';
-  if (state === 'working') return ' ⚿̸';
+  if (state === 'committed') return '🔒';
+  if (state === 'working') return '🔓';
   return '';
 }
 
@@ -36,7 +37,12 @@ export function groupSkills(skills: readonly SkillRow[], home?: string): SkillLi
     if (!skill) continue;
     const key = skill.scope === 'global' ? 'global' : `project\0${skill.projectPath ?? ''}`;
     if (key !== previous) {
-      entries.push({ kind: 'header', id: `header:${key}`, label: sectionLabel(skill, home) });
+      entries.push({
+        kind: 'header',
+        id: `header:${key}`,
+        label: sectionLabel(skill, home),
+        lock: lockGlyph(skill.lockState),
+      });
       previous = key;
     }
     entries.push({ kind: 'skill', skill, skillIndex: index });
