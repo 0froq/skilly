@@ -36,7 +36,7 @@ export const MARK_HELP: readonly KeyHelp[] = [
   { keys: 'L', label: 'lock: declared by skills-lock.json only' },
   { keys: '⚿', label: 'section lock is committed in HEAD' },
   { keys: '⚿̸', label: 'section lock exists only in the working tree' },
-  { keys: 'red', label: 'missing on disk' },
+  { keys: 'red', label: 'declared, not installed: in the lock or in a dependency' },
   { keys: 'yellow', label: 'dirty: uncommitted changes in the working tree' },
   { keys: 'gray', label: 'unknown: git could not tell' },
   { keys: '↑', label: 'upstream has a newer version' },

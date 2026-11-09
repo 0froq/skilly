@@ -68,7 +68,7 @@ project_globs = ["~/code/0froq/**"]
 | 字形列 | `P` | `package`：由 `package.json` 声明 |
 | 字形列 | `L` | `lock`：只由 `skills-lock.json` 声明 |
 | 名字后面 | `↑` | 上游有更新 |
-| 字色 | 红 | 盘上已经没有了 |
+| 字色 | 红 | 声明了但没装：lock 里有，或依赖的包里带着 |
 | 字色 | 黄 | `workspace=dirty`，工作区有未提交改动 |
 | 字色 | 灰 | git 判断不了（不在任何仓库里等） |
 

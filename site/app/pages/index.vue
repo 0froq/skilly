@@ -46,7 +46,7 @@ useHead({ title: 'skilly' })
       <li><span class="swatch">P</span>declared by a package.json</li>
       <li><span class="swatch">L</span>declared by a lock file</li>
       <li><span class="swatch">↑</span>upstream has a newer version</li>
-      <li><span class="swatch c-red">■</span>red: missing on disk</li>
+      <li><span class="swatch c-red">■</span>red: declared but not installed</li>
       <li><span class="swatch c-yellow">■</span>yellow: modified in git</li>
       <li><span class="swatch c-gray">■</span>gray: git could not tell</li>
     </ul>

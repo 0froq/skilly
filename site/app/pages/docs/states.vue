@@ -7,8 +7,7 @@ const slots = [
   ['section', 'row sits in the open directory', 'left bar, dim'],
   ['declaration', 'package / lock / none', 'glyph column: P, L, blank'],
   ['update', 'current / outdated / not checked', '↑ after the name'],
-  ['health', 'missing / dirty / unknown / fine', 'name colour'],
-  ['layout', 'symlink / directory / missing', 'detail pane'],
+  ['health', 'not installed / dirty / unknown / fine', 'name colour'],  ['layout', 'symlink / directory / missing', 'detail pane'],
   ['git', 'tracked / dirty / visible / ignored / unknown', 'detail pane'],
   ['agents', 'which agents link here', 'detail pane'],
   ['lock', 'committed / working / absent', 'detail pane, and it blocks updates'],
@@ -52,7 +51,7 @@ const slots = [
           <div class="tr"><span class="bar bar--section">▌</span><span class="glyph">L</span><span class="name">brainstorming</span></div>
           <div class="tr"><span class="bar"> </span><span class="glyph">P</span><span class="name">x18n ↑</span></div>
           <div class="tr"><span class="bar"> </span><span class="glyph"></span><span class="name">plain install</span></div>
-          <div class="tr"><span class="bar"> </span><span class="glyph c-red">L</span><span class="name c-red">missing-on-disk</span></div>
+          <div class="tr"><span class="bar"> </span><span class="glyph c-red">L</span><span class="name c-red">declared-not-installed</span></div>
           <div class="tr"><span class="bar"> </span><span class="glyph c-yellow">L</span><span class="name c-yellow">modified-in-git</span></div>
           <div class="tr"><span class="bar"> </span><span class="glyph c-gray">L</span><span class="name c-gray">git-said-nothing</span></div>
           <div class="tr"><span class="bar"> </span><span class="glyph">L</span><span class="name c-dim">marked, cursor elsewhere</span></div>
@@ -63,15 +62,21 @@ const slots = [
       <p>
         Colour is the scarcest slot: there are only a handful of terminal colours that stay readable on
         both light and dark themes, and each one is a strong signal. So colour answers exactly one
-        question: <em>is this row broken?</em> Red means the directory is gone. Yellow means git sees
-        local edits. Gray means git could not classify the path at all. A healthy row gets no colour,
-        which is what makes the broken ones findable in a list of thirty.
+        question: <em>is this row broken?</em> Red means declared but not installed: the lock names it,
+        or a dependency ships it, and nothing is on disk. Yellow means git sees local edits. Gray means
+        git could not classify the path at all. A healthy row gets no colour, which is what makes the
+        broken ones findable in a list of thirty.
       </p>
       <p>
         Everything else that used to be colour moved to a glyph or to the detail pane: declarations
         became <code>P</code> and <code>L</code>, updates became <code>↑</code>, and the rest (layout,
         git class, agent links, lock state) lives in the pane, one line per fact.
       </p>
+      <p>
+        A red row can come from two places. The lock file lists a name that no longer has an install, or
+        a dependency ships a skill under <code>skills/</code> that was never linked into an agent
+        directory. Both read as the same problem, because the fix is the same: install what is
+        declared.
 
       <h3>The open question</h3>
       <p>Three arrangements are on the table. Only one of them can use colour.</p>
