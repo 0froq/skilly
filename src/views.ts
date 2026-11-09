@@ -1,0 +1,124 @@
+import { basename } from 'node:path';
+import type { AgentEntryKind } from './layout.js';
+import type { SkillRow } from './model.js';
+import { shortenPath } from './text.js';
+
+/** E2: the row icon carries declaration, never health. */
+export function declaredGlyph(declaredBy: SkillRow['declaredBy']): string {
+  switch (declaredBy) {
+    case 'package':
+      return '●';
+    case 'lock':
+      return '○';
+    default:
+      return '·';
+  }
+}
+
+/** The detail-pane wording for the declaration, e.g. `lock (x18n skills-lock.json)`. */
+export function declaredDetail(skill: SkillRow): string {
+  switch (skill.declaredBy) {
+    case 'package':
+      return `package (${skill.source ? basename(skill.source) : skill.name})`;
+    case 'lock': {
+      if (skill.scope === 'global') return 'lock (~/.agents/.skill-lock.json)';
+      const project = skill.projectPath ? basename(skill.projectPath) : 'project';
+      return `lock (${project} skills-lock.json)`;
+    }
+    default:
+      return 'no install info';
+  }
+}
+
+/** E2: colour is health only, so it never competes with the declaration glyph. */
+export function healthColor(
+  skill: Pick<SkillRow, 'status' | 'workspace'>,
+  outdated: boolean,
+): 'red' | 'magenta' | 'yellow' | 'gray' | undefined {
+  if (skill.status === 'missing') return 'red';
+  if (outdated) return 'magenta';
+  if (skill.workspace === 'dirty') return 'yellow';
+  if (skill.status === 'unknown') return 'gray';
+  return undefined;
+}
+
+/** `git tracked` is detail-pane information only (E2). */
+export function gitTrackedDetail(skill: SkillRow): string {
+  if (skill.workspace === 'tracked') return 'yes';
+  if (skill.workspace === 'dirty') return 'yes · local changes';
+  if (skill.workspace === 'unknown') return '—';
+  return 'no';
+}
+
+export function gitTrackedNote(skill: SkillRow): string | null {
+  return skill.workspace === 'tracked' || skill.workspace === 'dirty'
+    ? 'Tracked by git: this path is committed. Removing it changes the repository; git restore brings it back.'
+    : null;
+}
+
+function whereLabel(skill: SkillRow): string {
+  return skill.scope === 'global' ? 'global' : shortenPath(skill.projectPath ?? 'project');
+}
+
+/**
+ * A1: the prompt names what comes back. The lock is written by every remove,
+ * package/lock rows are restored by git plus a reinstall, and a row with no
+ * upstream is gone for good. One sentence per part, so the footer can show each
+ * on its own line instead of clipping the tail at 80 columns.
+ */
+export function removeConfirmationLines(targets: readonly SkillRow[]): string[] {
+  if (targets.length === 0) return ['Nothing to remove.'];
+  const plural = targets.length > 1;
+  const lockRows = targets.filter((skill) => skill.declaredBy === 'package' || skill.declaredBy === 'lock');
+  const noSource = targets.some((skill) => !skill.source);
+  const tracked = targets.some((skill) => skill.workspace === 'tracked' || skill.workspace === 'dirty');
+  const parts: string[] = [];
+  if (plural) {
+    parts.push(`Remove ${targets.length} skills?`);
+  } else {
+    const first = targets[0]!;
+    parts.push(`Remove ${first.name} from ${whereLabel(first)}?`);
+  }
+  if (lockRows.length > 0) {
+    parts.push(`${plural ? 'This changes' : 'Changes'} skills-lock.json; git restore plus a reinstall brings it back.`);
+  }
+  if (noSource) {
+    parts.push('No upstream source — this is gone for good.');
+  }
+  if (tracked) {
+    parts.push('The path is committed to git; removing it changes the repository.');
+  }
+  parts.push('y remove · n cancel');
+  return parts;
+}
+
+/** The same prompt as a single line; the footer renders the lines instead. */
+export function removeConfirmation(targets: readonly SkillRow[]): string {
+  return removeConfirmationLines(targets).join(' ');
+}
+
+/** One agent row in the coverage checklist, summarising every selected skill. */
+export function agentStateLabel(states: readonly AgentEntryKind[]): string {
+  if (states.length === 0) return 'missing';
+  const counts = new Map<AgentEntryKind, number>();
+  for (const state of states) counts.set(state, (counts.get(state) ?? 0) + 1);
+  if (counts.size === 1) return states[0] ?? 'missing';
+  const parts = [...counts.entries()].map(([state, count]) => `${state} ${count}`);
+  return `mixed (${parts.join(', ')})`;
+}
+
+export function agentStateColor(states: readonly AgentEntryKind[]): 'green' | 'yellow' | 'red' | 'gray' {
+  if (states.length > 0 && states.every((state) => state === 'link')) return 'green';
+  if (states.some((state) => state === 'dangling')) return 'red';
+  if (states.some((state) => state === 'copy')) return 'yellow';
+  if (states.length > 0 && states.every((state) => state === 'missing')) return 'gray';
+  return 'gray';
+}
+
+export function promoteKey(skill: SkillRow, from: string): string {
+  return `${skill.id}\0${from}`;
+}
+
+export function conflictKey(skill: SkillRow, agentPath: string): string {
+  return `${skill.id}\0${agentPath}`;
+}

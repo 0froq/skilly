@@ -1,10 +1,21 @@
 import { homedir } from 'node:os';
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { readSkillBlurb } from './blurb.js';
 import { buildListArgs } from './commands.js';
 import { readConfig } from './config.js';
 import { discoverProjects } from './discover.js';
 import { inspectLayout } from './layout.js';
-import { compareSkills, skillId, type RefreshResult, type ScanProgress, type SkillRow } from './model.js';
+import { classifyPath, isInstalledSkillPath, readProjectGit, relativeToProject, type ProjectGit } from './gitstate.js';
+import {
+  classifyDeclaredBy,
+  compareSkills,
+  skillId,
+  type DeclaredBy,
+  type RefreshResult,
+  type ScanProgress,
+  type SkillRow,
+} from './model.js';
 import { parseSkillList, extractJson, type ListedSkill } from './parse.js';
 import { mapPool } from './pool.js';
 import { runSkills, type RunSkillsOptions } from './skills-cli.js';
@@ -15,6 +26,16 @@ interface ListTask {
   cwd: string;
   projectPath: string | null;
   label: string;
+}
+
+/** What declares the skills of one scope, read fresh from disk (C10). */
+interface Declarations {
+  /** Skill names in the lock that counts for this scope, or null when there is none. */
+  lockNames: ReadonlySet<string> | null;
+  /** True when that lock is committed in HEAD, so an update would rewrite the pin. */
+  lockInHead: boolean;
+  /** Where the project lock lives for the section header (E2); global rows omit it. */
+  lockState?: 'committed' | 'working';
 }
 
 export async function refreshAll(
@@ -40,13 +61,10 @@ export async function refreshAll(
 
   const tasks: ListTask[] = [
     { global: true, cwd: homedir(), projectPath: null, label: 'global' },
-    ...discovered.projects.map((project) => ({
-      global: false,
-      cwd: project,
-      projectPath: project,
-      label: project,
-    })),
   ];
+  for (const project of discovered.projects) {
+    tasks.push({ global: false, cwd: project, projectPath: project, label: project });
+  }
 
   let completed = 0;
   let found = 0;
@@ -149,8 +167,15 @@ async function finishTask(
   }
   try {
     const parsed = parseSkillList(extractJson(result.stdout));
-    const skills = await Promise.all(parsed.map((skill) => toRow(skill, task)));
-    const count = `${skills.length} skill${skills.length === 1 ? '' : 's'}`;
+    const projectPath = task.projectPath;
+    const usable = keepInstalled(parsed, projectPath);
+    const skipped = parsed.length - usable.length;
+    const git = projectPath ? await readProjectGit(projectPath) : null;
+    const declarations = await readDeclarations(task, git);
+    const skills = await Promise.all(usable.map((skill) => toRow(skill, task, git, declarations)));
+    const count = `${skills.length} skill${skills.length === 1 ? '' : 's'}${
+      skipped > 0 ? ` (ignored ${skipped} outside skill dirs)` : ''
+    }`;
     return { skills, errors: [], summary: `${where} · ${count}` };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'bad JSON';
@@ -162,18 +187,95 @@ function failureText(stderr: string, code: number | null): string {
   return firstLine(stripNpmNoise(stderr)) || `exit ${code ?? '?'}`;
 }
 
-async function toRow(skill: ListedSkill, task: ListTask): Promise<SkillRow> {
+/**
+ * Drop entries that name a repo's own skill sources instead of an install.
+ * `skills/ghfs` publishes a skill, it does not install one.
+ */
+function keepInstalled(parsed: ListedSkill[], projectPath: string | null): ListedSkill[] {
+  if (!projectPath) return parsed;
+  const base: string = projectPath;
+  return parsed.filter((skill) => skill.path === null || isInstalledSkillPath(base, skill.path));
+}
+
+const SKILLS_NPM_CONFIG = 'skills-npm.config.ts';
+const SKILLS_NPM_PKG = 'skills-npm';
+
+/** True when the project declares skills via skills-npm (manifest- or dependency-driven). */
+export async function isSkillsNpmProject(projectPath: string): Promise<boolean> {
+  try {
+    await stat(join(projectPath, SKILLS_NPM_CONFIG));
+    return true;
+  } catch { /* fall through */ }
+  try {
+    const pkg = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    return Boolean(pkg.dependencies?.[SKILLS_NPM_PKG] ?? pkg.devDependencies?.[SKILLS_NPM_PKG]);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The lock that declares a scope's skills: HEAD's lock for a project, since a
+ * lock that exists only in the working tree declares nothing (B4), and the
+ * global `~/.agents/.skill-lock.json`, which sits outside every repo (A1b).
+ */
+async function readDeclarations(task: ListTask, git: ProjectGit | null): Promise<Declarations> {
+  if (task.global) return { lockNames: await readGlobalLockSkills(), lockInHead: false };
+  const lockNames = git?.headLock ?? null;
+  return { lockNames, lockInHead: lockNames !== null, lockState: await readLockState(task, git) };
+}
+
+/** A project lock in HEAD, one that only exists on disk, or none at all (E2). */
+async function readLockState(task: ListTask, git: ProjectGit | null): Promise<'committed' | 'working' | undefined> {
+  if (git && git.headLock !== null) return 'committed';
+  if (!task.projectPath) return undefined;
+  try {
+    await stat(join(task.projectPath, 'skills-lock.json'));
+    return 'working';
+  } catch {
+    return undefined;
+  }
+}
+
+/** Skill names in `~/.agents/.skill-lock.json`, or null when there is no global lock. */
+export async function readGlobalLockSkills(home: string = homedir()): Promise<ReadonlySet<string> | null> {
+  let text: string;
+  try {
+    text = await readFile(join(home, '.agents', '.skill-lock.json'), 'utf8');
+  } catch {
+    return null;
+  }
+  try {
+    const lock = JSON.parse(text) as { skills?: Record<string, unknown> };
+    if (!lock || typeof lock !== 'object' || !lock.skills) return new Set();
+    return new Set(Object.keys(lock.skills));
+  } catch {
+    return null;
+  }
+}
+
+async function toRow(
+  skill: ListedSkill,
+  task: ListTask,
+  git: ProjectGit | null,
+  declarations: Declarations,
+): Promise<SkillRow> {
   const projectPath = task.global ? null : task.projectPath;
   const scope = task.global ? 'global' : 'project';
   const [layout, blurb] = await Promise.all([
-    inspectLayout({
-      skillPath: skill.path,
-      skillName: skill.name,
-      scope,
-      projectPath,
-    }),
+    inspectLayout({ skillPath: skill.path }),
     readSkillBlurb(skill.path),
   ]);
+  const rel = projectPath ? relativeToProject(projectPath, skill.path) : null;
+  const state = rel === null ? null : classifyPath(rel, git);
+  const declaredBy: DeclaredBy | undefined = classifyDeclaredBy({
+    name: skill.name,
+    sourceType: skill.sourceType,
+    lockNames: declarations.lockNames,
+  });
   return {
     id: skillId(scope, projectPath, skill.name),
     name: skill.name,
@@ -187,5 +289,9 @@ async function toRow(skill: ListedSkill, task: ListTask): Promise<SkillRow> {
     status: skill.status,
     layout,
     blurb,
+    declaredBy,
+    lockInHead: declarations.lockInHead,
+    lockState: declarations.lockState,
+    workspace: state?.workspace ?? 'unknown',
   };
 }

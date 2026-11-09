@@ -1,4 +1,4 @@
-import type { SkillRow, SkillStatus } from './model.js';
+import type { SkillRow } from './model.js';
 import { shortenPath } from './text.js';
 
 export interface SkillHeader {
@@ -15,32 +15,20 @@ export interface SkillItem {
 
 export type SkillListEntry = SkillHeader | SkillItem;
 
-export function statusMark(status: SkillStatus, outdated: boolean): string {
-  if (outdated) return '↑';
-  switch (status) {
-    case 'untracked':
-      return '?';
-    case 'missing':
-      return '!';
-    case 'modified':
-      return '~';
-    case 'tracked':
-    case 'unknown':
-      return ' ';
-    default: {
-      const unreachable: never = status;
-      return unreachable;
-    }
-  }
-}
-
-export function sectionLabel(skill: SkillRow): string {
+export function sectionLabel(skill: SkillRow, home?: string): string {
   if (skill.scope === 'global') return 'global';
-  if (skill.projectPath) return shortenPath(skill.projectPath);
-  return 'project';
+  const label = skill.projectPath ? shortenPath(skill.projectPath, home) : 'project';
+  return `${label}${lockGlyph(skill.lockState)}`;
 }
 
-export function groupSkills(skills: readonly SkillRow[]): SkillListEntry[] {
+/** E2: a committed lock is solid, a working-tree-only lock is struck. */
+export function lockGlyph(state: SkillRow['lockState']): string {
+  if (state === 'committed') return ' ⚿';
+  if (state === 'working') return ' ⚿̸';
+  return '';
+}
+
+export function groupSkills(skills: readonly SkillRow[], home?: string): SkillListEntry[] {
   const entries: SkillListEntry[] = [];
   let previous = '';
   for (let index = 0; index < skills.length; index += 1) {
@@ -48,7 +36,7 @@ export function groupSkills(skills: readonly SkillRow[]): SkillListEntry[] {
     if (!skill) continue;
     const key = skill.scope === 'global' ? 'global' : `project\0${skill.projectPath ?? ''}`;
     if (key !== previous) {
-      entries.push({ kind: 'header', id: `header:${key}`, label: sectionLabel(skill) });
+      entries.push({ kind: 'header', id: `header:${key}`, label: sectionLabel(skill, home) });
       previous = key;
     }
     entries.push({ kind: 'skill', skill, skillIndex: index });
@@ -56,21 +44,19 @@ export function groupSkills(skills: readonly SkillRow[]): SkillListEntry[] {
   return entries;
 }
 
-export function listWindow(entries: readonly SkillListEntry[], skillIndex: number, height: number): SkillListEntry[] {
+export function listWindow(entries: readonly SkillListEntry[], index: number, height: number): SkillListEntry[] {
   if (height <= 0 || entries.length === 0) return [];
-  const found = entries.findIndex((entry) => entry.kind === 'skill' && entry.skillIndex === skillIndex);
-  const focus = found < 0 ? 0 : found;
-  let start = scrollStart(focus, entries.length, height);
-  const header = entries[focus - 1];
-  if (header?.kind === 'header' && focus - 1 < start) {
-    start = Math.max(0, focus - 1);
-  }
-  if (focus >= start + height) start = Math.max(0, focus - height + 1);
-  if (focus < start) start = focus;
+  const focus = Math.max(0, Math.min(index, entries.length - 1));
   const maxStart = Math.max(0, entries.length - height);
-  start = Math.min(start, maxStart);
-  if (focus < start) start = focus;
-  if (focus >= start + height) start = Math.max(0, focus - height + 1);
+  let start: number;
+  if (entries[focus]?.kind === 'header') {
+    start = Math.min(focus, maxStart);
+  } else {
+    // A section header never scrolls away from its first skill.
+    const anchor = entries[focus - 1]?.kind === 'header' ? focus - 1 : focus;
+    start = Math.max(0, Math.min(scrollStart(focus, entries.length, height), anchor, maxStart));
+    if (focus >= start + height) start = Math.max(0, focus - height + 1);
+  }
   return entries.slice(start, start + height);
 }
 
