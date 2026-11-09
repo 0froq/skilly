@@ -1,0 +1,276 @@
+# Open design questions
+
+Scope has three first-class tracks, none of them optional:
+
+1. keep a lock change out of a commit (restore, preflight, hook)
+2. keep every agent directory in sync with the canonical install
+3. promote single-agent orphans into the canonical store
+
+Unresolved items from the data-model discussion. Design is not done until every
+item here has a decision. Status: `open` = needs a call, `settled` = decided and
+recorded, `dropped` = decided against.
+
+## A. Data model: layer
+
+- **A1 (settled).** Drop `layer`. Two fields replace it: `declaredBy
+  ('package' | 'lock' | 'none')` and the existing `workspace`. Action rules:
+  - **update** needs a `source`. A project row whose lock is in HEAD gets no
+    update entry, because updating rewrites a pinned, committed lock. Global
+    rows keep the entry (A1b).
+  - **remove** is always allowed, with the confirmation matched to what comes
+    back. `package` and `lock` rows warn that the lock changes and that
+    `git restore` plus a reinstall brings them back. `none` rows get the
+    strongest prompt: no upstream, gone for good. `workspace === 'tracked'`
+    adds a note that the path is committed.
+  - both operations write the lock (verified: `removeSkillFromLock` deletes the
+    entry and calls `writeSkillLock`). The real difference is that a remove is
+    undone by restore plus install, while an update leaves content on the new
+    version.
+  - this contradicts today's `isUpdatable()`, which looks only at `status` and
+    offers updates for all 85 rows.
+  - final shape: `declaredBy?: 'package' | 'lock'`. Absent means no install
+    information at all (repo-committed or hand-copied). `source` is read fresh
+    every time and never cached on the row (C10).
+- **A1b (settled).** The pin objection only covers a lock inside a repo. The
+  global lock `~/.agents/.skill-lock.json` sits outside every repo, so global
+  rows keep their update entry.
+- **A2 (settled, narrowed by A1).** `repo` rows stay visible: zed /
+  zed-i18n-lens commit `.agents/skills/*` upstream, 5 real rows today. skilly
+  never rewrites their content, and `restore` is how they get fixed. That is a
+  read/restore bias, not a delete ban. A1 settles that remove is always
+  allowed, so a tracked row can be removed, and the confirmation states plainly
+  that the deletion changes a committed path. The old `layer: 'repo'` value is
+  gone with A1; `workspace: 'tracked'` carries the same fact now.
+- **A3 (settled by A1).** The 64 github installs and the hand-written ones are
+  separated by `declaredBy`, so the mixed `local` bucket is gone.
+- **A4 (settled).** When `status` (skills CLI) and `workspace` (git) disagree,
+  `workspace` wins. Live example: zed rows report `status=untracked` with
+  `workspace=tracked`.
+- **A5 (settled).** Drop `copy` and `mixed` from `LayoutKind`. Kind describes
+  `skill.path` alone: `symlink | directory | missing`. Whether that path sits in
+  the canonical store becomes a separate boolean (prefix `/.agents/skills/`). An
+  external symlink target is no longer reported as `directory (copy)`, a copy of
+  nothing.
+
+## B. Declaration axis
+
+- **B1 (settled by measurement).** Declaration is read from two files, in this
+  order: `package.json` dependencies that ship a skills directory, then the
+  `skills-lock.json` entries. `skills-npm.config.ts` is not parsed (it is TS);
+  its generated lock is what gets read instead. Measured on the real machine,
+  every project row resolves to exactly one source and nothing overlaps:
+
+  ```
+  (global)                     cfg=- pkg=- lockWs=- lockHead=-   6 skills   none=6
+  ~/code/0froq/ghfs            cfg=- pkg=y lockWs=y lockHead=-   3 skills   package=3
+  ~/code/0froq/lake-warming    cfg=- pkg=- lockWs=y lockHead=y  12 skills   lock=12
+  ~/code/0froq/pulls.review    cfg=y pkg=- lockWs=y lockHead=y  29 skills   package=3 lock=26
+  ~/code/0froq/x18n            cfg=- pkg=- lockWs=y lockHead=y  30 skills   package=4 lock=26
+  ```
+
+  Total: `package=10`, `lock=64`, `none=6`. Correction: the global layer has
+  its own lock at `~/.agents/.skill-lock.json`, missed in the first pass. All
+  six global rows are in it and all six carry a `source`. Corrected total:
+  `package=10`, `lock=70`, `none=0`.
+- **B2 (settled).** `declaredBy?: 'package' | 'lock'`, absent meaning no install
+  information at all (matches A1). The project lock flavour is not stored on a
+  row: `performSync` probes it per call with `isSkillsNpmProject()` and chooses
+  between `experimental_sync` and `experimental_install`. Reading it fresh is
+  the same rule as C10, so there is no `lockSource` field.
+- **B3 (settled, restated).** Update is gated by two things. First, a `source`
+  must exist, otherwise there is nothing to pull from. Second, updating rewrites
+  the lock, and the lock is where the upstream version is pinned, so a project
+  row whose lock is in HEAD gets no update entry. A global row keeps it, since
+  that lock lives outside every repo (A1b).
+- **B4 (settled).** A lock that exists only in the working tree is not a
+  declaration. `ghfs` is the exact case: `lockWs=y lockHead=-`. Its rows are
+  declared by `package.json`, and the untracked lock is what preflight restores
+  or excludes.
+- **B5 (settled by reading the CLI source).** The full `sourceType` set is
+  `github`, `git`, `gitlab`, `local`, `node_modules`, `well-known`. So a skill
+  reaches a project through: a GitHub repo, any other git URL, a GitLab repo, a
+  local path, an npm package that ships a `skills/` directory, or a well-known
+  endpoint (the skills.sh style page). The skills-npm mechanism is not a seventh
+  source, it is the `node_modules` source plus a generated lock.
+
+## C. Lock baseline
+
+- **C1 (settled).** Writing the lock is normal, not forbidden. The global lock
+  is written by any install. A project lock is written whenever the CLI installs
+  or removes inside that project, because the lock is the CLI's own output.
+  What skilly does not do is hand-write entries. So the rule is about who
+  produces the write: through `npx skills`, fine; invented by skilly, never.
+  Drift detection stays with preflight regardless of who caused it.
+- **C2 (settled).** No persistent lock-drift row in the TUI. Preflight output
+  and a post-action log line are enough.
+- **C3 (settled with a caveat).** Two hook modes, chosen by the user:
+  `strict` exits non-zero on a staged lock or install-root path, `warn` prints a
+  loud line and lets the commit through. The mode is baked into the generated
+  `.git/hooks/pre-commit`, so no sidecar state is needed. Prompt for the mode
+  once per project, on the first action that can dirty a lock.
+  Caveat measured below in C6: three of the four real projects already carry an
+  uncommitted lock change, so `strict` will fire on nearly every commit there.
+- **C6 (settled).** `skilly ignore` stays, but as a low-presence escape hatch,
+  not a recommendation. Default is `--dry-run`; writing needs an explicit
+  `--write`. Its help and `--help` text say the user should use `.gitignore`
+  instead and that this only writes a local, untracked `.git/info/exclude`
+  block. The ghfs exclude entry written by an earlier `preflight --fix` is
+  reverted, repo back to its original untracked state.
+- **C7 (settled).** `preflight` restores only. It never writes an exclude
+  block. Excluding is reachable only through the explicit
+  `skilly ignore --write`. Consequence: `PreflightAction` loses its `exclude`
+  member and `preflight --fix` stops touching `.git/info/exclude`.
+- **C4 (settled).** `S` sync writes the lock and that is consistent with C1. It
+  is an explicit, user-triggered restore of the lock to HEAD, followed by an
+  install, not a silent mutation.
+- **C5 (note).** Why update is gated while install and remove are not: adding or
+  removing an entry changes the set, updating replaces an existing version
+  commitment. Only the second conflicts with someone else's pin.
+- **C8 (settled).** The CLI has no rebuild command. Its full command set is
+  `find search init experimental_install install add use remove rm sync
+  experimental_sync list ls check update upgrade`. The lock is written only as a
+  side effect of `add`, `remove` and `update`. `prune` exists only inside
+  `experimental_install`, which reads the lock and removes local entries missing
+  from it. So a deleted lock is rebuilt by re-adding from a known source, not by
+  a repair command.
+- **C9 (settled, reframes the goal).** The original purpose of skilly is
+  preventing lock changes from entering a commit. Restoring the working-tree
+  lock to HEAD is the feature. Anything about declarations is presentation and
+  update eligibility, not the core.
+- **C10 (settled).** Losing the lock loses the declaration info, and that is
+  accepted, the same way deleting `pnpm-lock.yaml` loses the resolved tree.
+  Consequence for A: `source` must be read fresh, never cached on a row, so a
+  locked and an unlocked skill cannot drift into different risk levels while
+  the UI stays stale.
+
+## D. Layout
+
+- **D1 (settled).** No `origin` / `fanout` fields. The `path` row carries it:
+  a plain path when the path is real, `path: <link> -> <target>` when the skill
+  path itself is a symlink. `layout` stops being a first-class dimension.
+- **D2 (dropped).** The `origin: canonical | self-link | copy` proposal mixed
+  disk shape with fan-out and install root. Replaced by D1.
+- **D3 (settled).** The arrow target is shown project-relative when it sits
+  inside the project (`./x/y`), home-relative when outside (`~/x/y`). Raw
+  `readlink` text and absolute paths are both out.
+
+## G. Agent coverage
+
+- **G1 (settled).** Coverage is managed by an explicit operation (G16), not by
+  one that only restores consistency (G12). A skill in `.agents/` today being
+  invisible to an agent adopted tomorrow is real, but fixing it is a coverage
+  change the user asks for, never a side effect.
+- **G2 (settled).** `scanAgentEntries()` returns entries, not totals:
+  `{ agent, kind: 'link' | 'copy' | 'missing' | 'dangling', target? }[]` for one
+  skill. Both the coverage checklist (G16) and consistency plan (G12) read that
+  one shape, and the tally is derived by counting it.
+- **G3 (settled, premise corrected twice).** No "should have" field and no
+  implicit mirroring. `.agents/skills/*` is the store of record. Which agents
+  see a given skill is decided only by the explicit coverage operation (G16).
+  The G7 probe still matters: a fresh single-agent install copies straight into
+  that agent's directory and never creates `.agents/skills/x`, so `.agents` is
+  the canonical set only after a promote or a multi-agent install.
+- **G4 (superseded by G16).** Exceptions are modelled by the coverage
+  operation, not by a `reinstall for` shortcut. The user picks the agent set per
+  skill, in the UI.
+- **G5 (settled).** Symlink is the only mode skilly writes. The CLI's own source
+  uses `installMode = options.mode ?? "symlink"`, and `copy` appears only when
+  `--copy` is passed or as the single-agent shortcut. Two special cases: the
+  `eve` agent installs into its own base dir instead of the shared canonical
+  dir, and a canonical entry may itself be a symlink pointing outside the repo
+  (as the CindyGlobal entries do), which is fine as long as it resolves to a
+  directory.
+- **G6 (settled, measured).** CLI capabilities on record: `add <pkg> -a
+  <agents>` with an explicit list (`*` for all), `remove`, `update`,
+  `list --json`, `experimental_install [--force]` restoring from the lock, and
+  `experimental_sync` which only mirrors node_modules. No rebuild command (C8).
+  skilly needs none of them for consistency or coverage, since both are pure
+  filesystem work on symlinks.
+- **G7 (settled by experiment).** `add` is not idempotent and cannot serve as
+  the reconcile tool. Probe in `/tmp/skilly-probe`, isolated `HOME`:
+  - a fresh single-agent install writes a real copy to `.claude/skills/x` and no
+    `.agents/skills/x` at all
+  - adding a second agent rewrites it into `.agents/skills/x` plus one symlink
+    per agent, and moves the earlier copy onto that canonical form
+  - a local edit appended to `SKILL.md` is wiped by the re-run, hash returns to
+    the upstream value
+  - re-running with a single agent on an existing canonical install turns the
+    old symlink into an independent copy, leaving the canonical orphaned (two
+    different inodes, two independent contents)
+  - the `agents` array in the JSON output lists agents that have no directory on
+    disk, because the agent's home dir was absent
+- **G8 (settled, narrowed by G14).** Restoring consistency is done by skilly,
+  not by the CLI. It replaces a real directory with a symlink and promotes
+  orphans. It never adds a link for an agent that has nothing for that skill,
+  because that would change coverage, which belongs to G16. No network, no
+  content rewrite, `SKILL.md` and the lock stay untouched. Write boundary:
+  install root, `skills-lock.json`, plus symlinks inside known agent
+  directories.
+- **G9 (settled).** A real directory sitting in an agent dir is removed and
+  replaced with a symlink, behind a confirmation naming the skill and the
+  directory, e.g. `x is already installed as a copy in .claude, replace it with
+  a link`. The copy is what gets deleted, never the canonical.
+- **G10 (settled).** Orphans get promoted. `.agents` is the universal layer, so
+  a skill that lives only as a real copy in an agent dir moves into
+  `.agents/skills/x` (rename first, copy plus delete as the cross-device
+  fallback) and the original spot becomes a symlink.
+- **G11 (settled, refined by G17).** When a skill exists as a real directory in
+  both `.agents/skills/x` and an agent dir, the upstream copy is the default
+  answer, since the upstream repo is the source of truth. It is never applied
+  silently: the user sees the diff and confirms, and can pick the local side
+  instead (G17).
+- **G12 (settled).** One entry point for consistency, and it never touches
+  coverage. `CheckScreen` gains a consistency block, one key opens a plan page
+  with two groups: `promote orphans` and `conflicts, need a decision`. There is
+  no link-gap group. Both groups get a dry-run preview and neither runs as a
+  side effect of refresh.
+- **G13 (settled).** Symlinks are written relative: `../../.agents/skills/x`,
+  which resolves correctly at both the home and the project layer because
+  `skills/` sits at the same depth under each agent dir. Guards: skip
+  `pathsOverlap` self-links, refuse a target that already exists as a real
+  directory (that is a conflict, G17), skip agents that do not share the
+  canonical dir such as `eve`, and report dangling links instead of silently
+  rewriting them.
+- **G14 (settled).** Scope follows the current selection, the same rule as
+  remove and check. Select the global section and the whole global set is in
+  scope, `space`-marked rows narrow it. The goal is only that
+  `.agents/skills` is the store of record. This operation never decides which
+  agents a skill is installed into.
+- **G15 (dropped, answered by G14 plus G16).** Consistency does not fill gaps.
+  Coverage gaps are the coverage operation's job.
+- **G16 (settled, second top-level operation).** Coverage management, separate
+  from consistency. On one or many selected skills, the user opens an agent
+  checklist showing the current state per known agent, ticks the desired set,
+  and applies. Removed agents lose their symlink only, the canonical skill is
+  never touched. Added agents get `../../.agents/skills/x`. If the canonical is
+  missing when an agent gets ticked, that is a promote first, reported as such.
+  This is the only operation that changes which agents see a skill.
+- **G17 (settled).** Conflicts during consistency show a diff and let the user
+  choose. Options are the upstream copy when a source exists, or a side-by-side
+  diff view to pick either side. Never silent.
+
+## E. UI
+
+- **E1 (settled).** The detail pane drops the `scope` row. The tree already
+  groups by global and project.
+- **E2 (settled).** Two orthogonal channels, no `t` column.
+  - Section header carries the lock state: `ghfs ⚿ 3 skills` when
+    `skills-lock.json` is in HEAD, `ghfs ⚿̸ 3 skills` when it exists only in the
+    working tree, nothing when the project has no lock at all.
+  - Row icon carries `declaredBy` with glyphs, not letters: `●` package, `○`
+    lock, `·` no install info. Filled means the version is pinned by a
+    dependency tree, hollow means it is pinned by the lock alone.
+  - Colour carries health only, so it never overlaps the icon: default normal,
+    yellow `workspace=dirty`, red `status=missing`, magenta outdated, grey
+    `status=unknown`. Selection stays a grey background, `space` stays a yellow
+    mark.
+  - `workspace=tracked` is not shown in the list. It lives in the detail pane as
+    `git tracked` plus a read-only note.
+- **E3 (settled).** Delete `statusMark()` from `groups.ts` and its test cases.
+  `SkillLine` uses `declaredGlyph()`, nothing else calls it. The section mark
+  (`⚿` / `⚿̸`) comes from `lockGlyph()` and is a separate channel.
+
+## F. Notes
+
+- **F1 (settled).** A hook may block, never mutate.
+- **F2 (dropped).** The stray `~` directory no longer exists in the repo root.
