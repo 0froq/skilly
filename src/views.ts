@@ -78,19 +78,6 @@ export function gitCodeLabel(skill: Pick<SkillRow, 'gitCode'>): string {
   return code.length > 0 ? code : 'clean';
 }
 
-/**
- * The layout row earns its space only when it says something the list cannot
- * (E2). A missing path is already a red row with no path. A canonical directory
- * is what `skills add` always produces. `P` means sync linked the package into
- * the store, so a package row is a symlink by construction. What is left is
- * worth a line: a copy outside the store, or a link nobody would expect.
- */
-export function layoutWorthShowing(skill: Pick<SkillRow, 'declaredBy' | 'layout'>): boolean {
-  if (skill.layout.kind === 'missing') return false;
-  if (skill.layout.kind === 'directory') return !skill.layout.canonical;
-  return skill.declaredBy !== 'package';
-}
-
 export function gitTrackedNote(skill: SkillRow): string | null {
   return skill.workspace === 'tracked' || skill.workspace === 'dirty'
     ? 'Tracked by git: this path is committed. Removing it changes the repository; git restore brings it back.'

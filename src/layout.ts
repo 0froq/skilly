@@ -1,6 +1,6 @@
 import { lstat, readlink, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 /** What `skill.path` itself is. Fan-out to agents is a separate question (A5). */
 export type LayoutKind = 'symlink' | 'directory' | 'missing';
@@ -74,54 +74,6 @@ export function agentSkillDirs(options: {
   const root = options.scope === 'global' ? (options.home ?? homedir()) : options.projectPath;
   if (!root) return [];
   return AGENT_SKILL_DIRS.map((agent) => ({ agent, path: join(root, agent) }));
-}
-
-export interface LayoutLabelOptions {
-  /** Absolute path of the symlink, so a relative readlink target can be resolved. */
-  linkPath?: string | null;
-  /** Project root the target may sit in. */
-  projectPath?: string | null;
-  home?: string;
-}
-
-/** D3: arrow targets are project-relative (`./x/y`) or home-relative (`~/x/y`), never raw absolute. */
-export function formatLinkTarget(target: string, options: LayoutLabelOptions = {}): string {
-  const home = resolve(options.home ?? homedir());
-  const resolved = resolve(options.linkPath ? dirname(options.linkPath) : '.', target);
-  const project = options.projectPath ? resolve(options.projectPath) : null;
-  if (project && isInside(project, resolved)) return `./${toDisplay(relative(project, resolved))}`;
-  return `~/${toDisplay(relative(home, resolved))}`;
-}
-
-function isInside(root: string, path: string): boolean {
-  const rel = relative(root, path);
-  return rel.length > 0 && !rel.startsWith('..') && !isAbsolute(rel);
-}
-
-function toDisplay(path: string): string {
-  return path.split('\\').join('/');
-}
-
-export function layoutLabel(info: LayoutInfo, options: LayoutLabelOptions = {}): string {
-  switch (info.kind) {
-    case 'symlink':
-      return info.target ? `symlink → ${formatLinkTarget(info.target, options)}` : 'symlink';
-    case 'directory':
-      return info.canonical ? 'directory (canonical)' : 'directory (copy)';
-    case 'missing':
-      return 'missing';
-    default: {
-      const unreachable: never = info.kind;
-      return unreachable;
-    }
-  }
-}
-
-export function layoutHint(info: LayoutInfo): string | null {
-  if (info.kind === 'directory' && !info.canonical) {
-    return 'Copy on disk. Add again without --copy if you want symlink installs. skilly never passes --copy.';
-  }
-  return null;
 }
 
 function isCanonicalStore(skillPath: string): boolean {

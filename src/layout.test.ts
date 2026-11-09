@@ -4,15 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { readSkillBlurb } from './blurb.js';
-import {
-  agentSkillDirs,
-  formatLinkTarget,
-  inspectLayout,
-  layoutHint,
-  layoutLabel,
-  scanAgentEntries,
-  sharesCanonicalRoot,
-} from './layout.js';
+import { agentSkillDirs, inspectLayout, scanAgentEntries, sharesCanonicalRoot } from './layout.js';
 
 test('layout describes the skill path alone', async () => {
   const root = await mkdtemp(join(tmpdir(), 'skilly-layout-'));
@@ -26,8 +18,6 @@ test('layout describes the skill path alone', async () => {
   const directory = await inspectLayout({ skillPath: canonical });
   assert.equal(directory.kind, 'directory');
   assert.equal(directory.canonical, true);
-  assert.equal(layoutLabel(directory), 'directory (canonical)');
-  assert.equal(layoutHint(directory), null);
   assert.equal(await readSkillBlurb(canonical), 'Say hello');
 
   const copyPath = join(root, '.cursor', 'skills', 'copied');
@@ -35,8 +25,6 @@ test('layout describes the skill path alone', async () => {
   const copied = await inspectLayout({ skillPath: copyPath });
   assert.equal(copied.kind, 'directory');
   assert.equal(copied.canonical, false);
-  assert.match(layoutLabel(copied), /copy/);
-  assert.match(layoutHint(copied) ?? '', /Copy on disk/);
 
   const linkDir = join(root, '.zed', 'skills');
   await mkdir(linkDir, { recursive: true });
@@ -44,15 +32,10 @@ test('layout describes the skill path alone', async () => {
   const linked = await inspectLayout({ skillPath: join(linkDir, 'demo') });
   assert.equal(linked.kind, 'symlink');
   assert.equal(linked.canonical, false, 'an external link target is not a copy of nothing');
-  assert.match(layoutLabel(linked), /symlink/);
-  assert.equal(
-    layoutLabel(linked, { linkPath: join(linkDir, 'demo'), projectPath: root, home: root }),
-    'symlink → ./.agents/skills/demo',
-  );
+  assert.equal(linked.target, canonical);
 
   const missing = await inspectLayout({ skillPath: null });
   assert.equal(missing.kind, 'missing');
-  assert.equal(layoutLabel(missing), 'missing');
 });
 
 test('agent entries say what each agent directory holds for one skill', async () => {
@@ -81,17 +64,6 @@ test('agent entries say what each agent directory holds for one skill', async ()
 test('only a two-level agent directory shares the canonical root', () => {
   assert.equal(sharesCanonicalRoot('.claude/skills'), true);
   assert.equal(sharesCanonicalRoot('.config/crush/skills'), false, 'the relative link would land outside the store');
-});
-
-test('the arrow target is project-relative or home-relative, never raw absolute (D3)', () => {
-  const options = {
-    linkPath: '/home/user/code/app/.claude/skills/demo',
-    projectPath: '/home/user/code/app',
-    home: '/home/user',
-  };
-  assert.equal(formatLinkTarget('../../.agents/skills/demo', options), './.agents/skills/demo');
-  assert.equal(formatLinkTarget('/home/user/shared/demo', options), '~/shared/demo');
-  assert.equal(formatLinkTarget('/tmp/demo', options).startsWith('/'), false);
 });
 
 test('a symlinked agent directory is a link, not a copy of nothing', async () => {

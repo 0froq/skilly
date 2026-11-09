@@ -2,7 +2,6 @@ import { Box, Text, useInput } from 'ink';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { readSkillDocument } from './blurb.js';
 import { listWindow, sectionSkills, type SkillListEntry } from './groups.js';
-import { layoutHint, layoutLabel } from './layout.js';
 import { renderMarkdown, type MdLine } from './markdown.js';
 import { FOOTER, KEY_HELP, MARK_HELP } from './help.js';
 import {
@@ -28,7 +27,6 @@ import {
   gitCodeLabel,
   gitTrackedNote,
   healthColor,
-  layoutWorthShowing,
   promoteKey,
   removeConfirmationLines,
   updateDetail,
@@ -627,8 +625,6 @@ function SkillLine(props: {
 }
 
 function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns: number; scrollKeys: boolean }) {
-  const showLayout = layoutWorthShowing(props.skill);
-  const hint = showLayout ? layoutHint(props.skill.layout) : null;
   const trackedNote = gitTrackedNote(props.skill);
   const valueWidth = Math.max(8, props.columns - 10);
   const fields: Array<[string, string]> = [
@@ -639,17 +635,10 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
     ['agents', props.skill.agents.length > 0 ? props.skill.agents.join(', ') : '—'],
     ['update', updateDetail(props.skill, props.model.updates[props.skill.id])],
   ];
-  if (showLayout) {
-    const label = layoutLabel(props.skill.layout, {
-      linkPath: props.skill.path,
-      projectPath: props.skill.projectPath,
-    });
-    fields.splice(1, 0, ['layout', label]);
-  }
   const [body, setBody] = useState<string | null>(null);
   const [readState, setReadState] = useState<'loading' | 'missing' | 'ready'>('loading');
   const [offset, setOffset] = useState(0);
-  const core = 1 + (props.skill.blurb ? 1 : 0) + fields.length + (hint ? 1 : 0) + (trackedNote ? 1 : 0) + 1;
+  const core = 1 + (props.skill.blurb ? 1 : 0) + fields.length + (trackedNote ? 1 : 0) + 1;
   const roomy = props.rows - core >= 3;
   const bodyRows = Math.max(0, props.rows - core - (roomy ? 1 : 0));
   const rendered: MdLine[] = useMemo(
@@ -717,7 +706,6 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
           {clipEnd(value, valueWidth)}
         </Text>
       ))}
-      {hint ? <Text color="yellow" wrap="truncate">{clipEnd(hint, props.columns)}</Text> : null}
       {trackedNote ? <Text color="yellow" wrap="truncate">{clipEnd(trackedNote, props.columns)}</Text> : null}
       {roomy ? <Text color="gray"> </Text> : null}
       {bodyRows > 0 ? (
