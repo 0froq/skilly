@@ -2,6 +2,26 @@
 
 在终端里管理 AI agent skills。列表、上游、检查、更新、删除都交给 [`npx skills`](https://github.com/vercel-labs/skills)，skilly 不自己实现安装器。添加时走默认的 **symlink**，不会传 `--copy`。
 
+## 仓库结构
+
+一个 pnpm workspace，包和站点各占一层：
+
+```
+skilly/       主包：Ink + React 的 TUI，源码在 src/
+site/         文档站（Nuxt + @nuxt/content），生成到 dist/
+pnpm-workspace.yaml
+cloudflare.config.ts
+```
+
+```bash
+pnpm dev          # 跑 TUI
+pnpm test         # node:test
+pnpm typecheck
+pnpm site         # 本地起文档站
+pnpm site:generate # 生成静态站点到 dist/
+pnpm deploy       # site:generate + cf deploy
+```
+
 ## 安装
 
 需要 Node.js 20+ 和 [pnpm](https://pnpm.io)。
@@ -72,6 +92,8 @@ skilly hook [path...] [--strict | --warn] [--dry-run]
 - 被跟踪且改过的安装路径 → `restore`，`--fix` 时 `git restore`；`preflight` 只做这一件事
 - 未跟踪的安装路径 → 只报告，不写 exclude；挡提交用 `.gitignore`，或者显式 `skilly ignore --write`（写本地块，不提交、不跟踪）
 - `skilly hook --strict|--warn` 写 `.git/hooks/pre-commit`，模式烧进 hook 文件本身；`strict` 拦下暂存的 lock 和安装目录改动，`warn` 只喊一声放行，默认 `warn`。hook 只拦不改
+
+`--dev`（或 `SKILLY_DEV=1`）是开发模式：`shift+R` 把 `src/` 下所有模块从磁盘重新 import，并用当前状态重新挂载整个 App，不重扫。改 UI、配色、分组逻辑都能直接看到效果；进程外的东西（配置、skills 目录）还是要重启。
 
 ## 按键
 

@@ -1,0 +1,100 @@
+<script setup lang="ts">
+useHead({ title: 'states' })
+
+const slots = [
+  ['cursor', 'exactly one row', 'left bar, terminal green'],
+  ['marked', 'on or off', 'left bar, dim'],
+  ['section', 'row sits in the open directory', 'left bar, dim'],
+  ['declaration', 'package / lock / none', 'glyph column: P, L, blank'],
+  ['update', 'current / outdated / not checked', '↑ after the name'],
+  ['health', 'missing / dirty / unknown / fine', 'name colour'],
+  ['layout', 'symlink / directory / missing', 'detail pane'],
+  ['git', 'tracked / dirty / visible / ignored / unknown', 'detail pane'],
+  ['agents', 'which agents link here', 'detail pane'],
+  ['lock', 'committed / working / absent', 'detail pane, and it blocks updates'],
+] as const
+</script>
+
+<template>
+  <div class="wrap docs">
+    <DocsNav />
+    <article class="prose">
+      <p class="kicker">dimensions</p>
+      <h2 style="margin-top: 0">A row carries ten facts. It has five slots.</h2>
+      <p class="lede">
+        The list is dense on purpose, so the question is never "what else can I show" but "which slot
+        shows what". Below is the current assignment, then the reasoning that keeps it from turning
+        into noise.
+      </p>
+
+      <table>
+        <thead>
+          <tr><th>dimension</th><th>values</th><th>slot</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="[dimension, values, slot] in slots" :key="dimension">
+            <td><code>{{ dimension }}</code></td>
+            <td>{{ values }}</td>
+            <td>{{ slot }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>The slots, drawn</h3>
+      <figure class="term" style="margin-top: 18px">
+        <div class="term-body">
+          <div class="tr tr--header tr--active">
+            <span class="bar bar--focus">▌</span><span>~/.claude/skills</span><span class="c-dim"> (global)</span>
+          </div>
+          <div class="tr tr--active">
+            <span class="bar bar--focus">▌</span><span class="glyph">L</span><span class="name">writing-plans</span>
+          </div>
+          <div class="tr"><span class="bar bar--section">▌</span><span class="glyph">L</span><span class="name">brainstorming</span></div>
+          <div class="tr"><span class="bar"> </span><span class="glyph">P</span><span class="name">x18n ↑</span></div>
+          <div class="tr"><span class="bar"> </span><span class="glyph"></span><span class="name">plain install</span></div>
+          <div class="tr"><span class="bar"> </span><span class="glyph c-red">L</span><span class="name c-red">missing-on-disk</span></div>
+          <div class="tr"><span class="bar"> </span><span class="glyph c-yellow">L</span><span class="name c-yellow">modified-in-git</span></div>
+          <div class="tr"><span class="bar"> </span><span class="glyph c-gray">L</span><span class="name c-gray">git-said-nothing</span></div>
+          <div class="tr"><span class="bar"> </span><span class="glyph">L</span><span class="name c-dim">marked, cursor elsewhere</span></div>
+        </div>
+      </figure>
+
+      <h3>One slot, one meaning</h3>
+      <p>
+        Colour is the scarcest slot: there are only a handful of terminal colours that stay readable on
+        both light and dark themes, and each one is a strong signal. So colour answers exactly one
+        question: <em>is this row broken?</em> Red means the directory is gone. Yellow means git sees
+        local edits. Gray means git could not classify the path at all. A healthy row gets no colour,
+        which is what makes the broken ones findable in a list of thirty.
+      </p>
+      <p>
+        Everything else that used to be colour moved to a glyph or to the detail pane: declarations
+        became <code>P</code> and <code>L</code>, updates became <code>↑</code>, and the rest (layout,
+        git class, agent links, lock state) lives in the pane, one line per fact.
+      </p>
+
+      <h3>The open question</h3>
+      <p>Three arrangements are on the table. Only one of them can use colour.</p>
+      <ul>
+        <li>
+          <strong>A — colour is health.</strong> Broken installs stand out. An outdated copy is a footnote,
+          not a problem, so it gets a glyph.
+        </li>
+        <li>
+          <strong>B — colour is git.</strong> Green for tracked, yellow for dirty, gray for ignored. A row
+          then tells you what happens to your working tree, and health falls back to a glyph.
+        </li>
+        <li>
+          <strong>C — colour is update state.</strong> Cyan for behind upstream. But most rows are current,
+          so the colour carries no information for the majority, and a missing directory needs a glyph
+          instead.
+        </li>
+      </ul>
+      <p>
+        A wins while the list is a triage screen: you open it to find what is wrong, not to admire what
+        is fine. B becomes right if skilly starts refusing work because of git state. C only makes sense
+        if checking upstream becomes the main thing you do here.
+      </p>
+    </article>
+  </div>
+</template>

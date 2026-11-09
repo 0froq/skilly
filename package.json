@@ -11,7 +11,12 @@
     "dev": "tsx src/cli.tsx",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test src/*.test.ts"
+    "test": "node --import tsx --test src/*.test.ts",
+    "site": "pnpm --filter site dev",
+    "site:typecheck": "pnpm --filter site typecheck",
+    "site:generate": "pnpm --filter site generate",
+    "deploy": "pnpm site:generate && cf deploy",
+    "deploy:preview": "pnpm site:generate && cf previews deploy"
   },
   "engines": {
     "node": ">=20"
@@ -37,6 +42,7 @@
   "devDependencies": {
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
+    "cf": "1.0.0-beta.12",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   },
