@@ -30,12 +30,45 @@ project_globs = ["~/code/0froq/**"]
 
 - 全局：`npx skills list -g --json`（`~/.agents/skills`）
 - 项目：在每个发现的目录里执行 `npx skills list --json`
-- 左侧按 `global` 和项目路径分组。状态标记留在技能行上（`?` 未跟踪，`!` 缺失，`↑` 有更新）
+- 仓库自带的 `skills/<name>/SKILL.md` 只用来发布，不是本项目里已安装的 skill（在该目录开的 agent 读不到它），skilly 直接跳过，不列、不管、不恢复
 - 扫描时只显示进度（当前路径和计数），不把 npm 警告或 list JSON 打到界面上
 - 右侧在简短元数据下面显示该技能 `SKILL.md` 正文（frontmatter 之后的 markdown）
 - 删除只复查该技能所在的全局目录或那一个项目，不再重扫所有 glob。命令退出成功但技能还在列表里时，保留这一项并标明没删掉。若剩下的是规范路径上的未跟踪符号链接，只 `unlink` 这一条，不删除它指向的源目录
 
 `SKILLY_SKILLS_BIN` 可以指向本机的 `skills` 可执行文件，用来代替 `npx --yes skills`。
+
+## 标记
+
+每行名字前有一个字形，表示版本从哪里被钉住，再配合颜色表示状态：
+
+| 标记 | 含义 |
+| --- | --- |
+| `●` | `package`：版本由依赖树钉住 |
+| `○` | `lock`：版本由 `skills-lock.json` 钉住 |
+| `·` | 没有安装信息 |
+| 红色 | 盘上已经没有了 |
+| 品红 | 上游有新版 |
+| 黄色 | `workspace=dirty`，或空格标记 |
+| 灰色 | 状态未知 |
+
+分区标题上的锁标记说明声明文件的归属：`⚿` 表示 lock 已提交在 HEAD，`⚿̸` 表示 lock 只在工作区（还没提交的 lock 不声明任何东西）。
+
+`c` 检查更新，`u` / `U` 更新；更新需要来源，且不会改写提交在 HEAD 里的 lock。`d` 对任何行都可用：删除已提交的路径会改到仓库，删除 package 行会动到依赖装下来的副本，所以确认框会把这两种情况直接写出来，而不是拒绝操作。
+
+## 命令行
+
+```bash
+skilly tree
+skilly preflight [path...] [--fix] [--dry-run] [--json]
+skilly ignore [path...] [--dry-run | --write]
+skilly hook [path...] [--strict | --warn] [--dry-run]
+```
+
+`preflight` 只看 git，不看 skills 的 lock，回答一个问题：这次提交会带上什么不该带的东西。它只碰两处：skill 安装目录（`.agents/skills` 和各 agent 的 skills 目录）和 `skills-lock.json`。源码、`skills/` 目录、README 一概不碰，`--fix` 也不会 `git restore` 它们。
+
+- 被跟踪且改过的安装路径 → `restore`，`--fix` 时 `git restore`；`preflight` 只做这一件事
+- 未跟踪的安装路径 → 只报告，不写 exclude；挡提交用 `.gitignore`，或者显式 `skilly ignore --write`（写本地块，不提交、不跟踪）
+- `skilly hook --strict|--warn` 写 `.git/hooks/pre-commit`，模式烧进 hook 文件本身；`strict` 拦下暂存的 lock 和安装目录改动，`warn` 只喊一声放行，默认 `warn`。hook 只拦不改
 
 ## 按键
 
@@ -46,10 +79,17 @@ project_globs = ["~/code/0froq/**"]
 | `/` | 按名字或来源过滤 |
 | `r` | 刷新 |
 | `c` | 检查更新（`npx skills check`） |
-| `u` | 更新当前 tracked skill |
-| `U` | 更新当前范围内全部 tracked |
-| `d` | 删除，`y` 确认 |
-| `a` | 添加（symlink，`-y`，不传 `--copy`） |
+| `u` | 更新选中的可更新 skill（有标记时更新标记的） |
+| `U` | 更新当前范围内的可更新 skill |
+| `space` | 标记 / 取消标记，用于批量；光标在分区标题上时标记整组 |
+| `d` | 删除标记的（或选中的），二次确认 |
+| `a` | 添加（symlink，`-y`，不传 `--copy`）；在 plan 或 checklist 上应用选中的改动 |
+| `S` | 把项目跟它的声明文件同步（有 lock 先 restore 再补装；skills-npm 项目重跑 sync） |
+| `p` | 检查页：生成一致性计划（dry run） |
+| `v` | 覆盖率：选中 skill 的 agent 清单 |
+| `space` / `enter` | plan：勾选 promote / 打开一个冲突 |
+| `u` / `l` / `s` | 冲突页：用上游、用本地副本、跳过 |
+| `esc` | 返回上一层（check、plan、checklist、diff） |
 | `g` | 编辑 project globs |
 | `[` / `]` | 滚动右侧 SKILL.md 正文 |
 | `l` | 查看上一条命令输出 |
