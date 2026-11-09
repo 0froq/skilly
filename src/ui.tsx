@@ -1,19 +1,37 @@
 import { Box, Text, useInput } from 'ink';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { readSkillDocument, wrapText } from './blurb.js';
-import { groupSkills, listWindow, statusMark } from './groups.js';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { readSkillDocument } from './blurb.js';
+import { listWindow, type SkillListEntry } from './groups.js';
 import { layoutHint, layoutLabel } from './layout.js';
-import { FOOTER, KEY_HELP } from './help.js';
+import { renderMarkdown, type MdLine } from './markdown.js';
+import { FOOTER, KEY_HELP, MARK_HELP } from './help.js';
 import {
+  listEntries,
   scrollStart,
+  selectedEntry,
   selectedSkill,
+  selectedSkills,
   updateLabel,
   visibleSkills,
   type AppModel,
   type SkillRow,
 } from './model.js';
+import { removalTargets } from './reduce.js';
 import { scopeChoices } from './targets.js';
 import { clipEnd, clipStart, shortenPath, stripNpmNoise, tailLines } from './text.js';
+import { LIG } from './theme.js';
+import {
+  agentStateColor,
+  agentStateLabel,
+  conflictKey,
+  declaredDetail,
+  declaredGlyph,
+  gitTrackedDetail,
+  gitTrackedNote,
+  healthColor,
+  promoteKey,
+  removeConfirmationLines,
+} from './views.js';
 
 export function Screen(props: { model: AppModel; version: string; columns: number; rows: number }) {
   const phase = props.model.phase.type;
@@ -27,12 +45,23 @@ export function Screen(props: { model: AppModel; version: string; columns: numbe
     case 'loading':
       return <ScanScreen {...props} />;
     case 'busy':
+      if (props.model.check) return <CheckScreen {...props} />;
       return props.model.scan ? <ScanScreen {...props} /> : <LogScreen {...props} />;
+    case 'check':
+      return <CheckScreen {...props} />;
+    case 'consistency':
+      return <ConsistencyScreen {...props} />;
+    case 'conflict':
+      return <ConflictScreen {...props} />;
+    case 'coverage':
+      return <CoverageScreen {...props} />;
     case 'log':
       return <LogScreen {...props} />;
     case 'browse':
     case 'filter':
     case 'confirm-remove':
+    case 'confirm-purge':
+    case 'confirm-sync':
       return <BrowseScreen {...props} />;
     default: {
       const unreachable: never = phase;
@@ -48,7 +77,15 @@ function HelpScreen(props: { model: AppModel; version: string; columns: number; 
       <Text> </Text>
       {KEY_HELP.map((item) => (
         <Text key={item.keys}>
-          <Text color="cyan">{item.keys.padEnd(10)}</Text>
+          <Text color={LIG.accent}>{item.keys.padEnd(10)}</Text>
+          {item.label}
+        </Text>
+      ))}
+      <Text> </Text>
+      <Text color="gray">marks</Text>
+      {MARK_HELP.map((item) => (
+        <Text key={item.keys}>
+          <Text color={LIG.accent}>{item.keys.padEnd(10)}</Text>
           {item.label}
         </Text>
       ))}
@@ -67,7 +104,7 @@ function ConfigScreen(props: { model: AppModel; version: string; columns: number
       <Text> </Text>
       {props.model.globs.length === 0 ? <Text color="gray">none yet</Text> : null}
       {props.model.globs.map((glob, index) => (
-        <Text key={`${glob}:${index}`} color={index === phase.index ? 'cyan' : undefined}>
+        <Text key={`${glob}:${index}`} color={index === phase.index ? LIG.accent : undefined}>
           {index === phase.index ? '› ' : '  '}
           {glob}
         </Text>
@@ -93,13 +130,13 @@ function AddScreen(props: { model: AppModel; version: string; columns: number; r
       <Field label="skill" active={phase.step === 'skill'} value={phase.skill} hint="name, or * for all" />
       <Field label="agents" active={phase.step === 'agents'} value={phase.agents} hint="cursor claude-code, or *" />
       <Text> </Text>
-      <Text color={phase.step === 'scope' ? 'cyan' : 'gray'}>scope</Text>
+      <Text color={phase.step === 'scope' ? LIG.accent : 'gray'}>scope</Text>
       {visible.map((choice, offset) => {
         const index = start + offset;
         const label = choice.kind === 'global' ? 'global (~/.agents/skills)' : shortenPath(choice.path);
         const selected = index === phase.scopeIndex;
         return (
-          <Text key={choice.kind === 'global' ? 'global' : choice.path} color={selected ? 'cyan' : undefined}>
+          <Text key={choice.kind === 'global' ? 'global' : choice.path} color={selected ? LIG.accent : undefined}>
             {selected ? '› ' : '  '}
             {label}
           </Text>
@@ -115,7 +152,7 @@ function AddScreen(props: { model: AppModel; version: string; columns: number; r
 function Field(props: { label: string; active: boolean; value: string; hint: string }) {
   const shown = props.value.length > 0 ? props.value : props.hint;
   return (
-    <Text color={props.active ? 'cyan' : undefined}>
+    <Text color={props.active ? LIG.accent : undefined}>
       {props.active ? '› ' : '  '}
       {props.label.padEnd(8)}
       <Text color={props.value.length > 0 ? undefined : 'gray'}>{shown}</Text>
@@ -138,6 +175,207 @@ function useSpinner(): string {
   return SPINNER[frame] ?? '⠋';
 }
 
+function CheckScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
+  const spin = useSpinner();
+  const check = props.model.check;
+  if (!check) return null;
+  const done = check.scopes.filter((scope) => scope.state === 'done' || scope.state === 'failed').length;
+  const outdated = check.scopes.reduce((sum, scope) => sum + scope.outdated.length, 0);
+  return (
+    <Frame {...props} title="Checking for updates">
+      <Text color="gray">
+        {' '}
+        {done}/{check.scopes.length} scopes · {outdated} update{outdated === 1 ? '' : 's'} found
+      </Text>
+      <Text> </Text>
+      {check.scopes.map((scope, index) => {
+        const icon =
+          scope.state === 'done'
+            ? '✓'
+            : scope.state === 'failed'
+              ? '✗'
+              : scope.state === 'running'
+                ? spin
+                : '·';
+        const color =
+          scope.state === 'done' ? 'green' : scope.state === 'failed' ? 'red' : scope.state === 'running' ? LIG.accent : 'gray';
+        return (
+          <Box key={scope.label} flexDirection="column">
+            <Text wrap="truncate">
+              <Text color={color}> {icon} </Text>
+              <Text bold={index === check.index}>{scope.label}</Text>
+              {scope.outdated.length > 0 ? <Text color="magenta"> {scope.outdated.length} update{scope.outdated.length === 1 ? '' : 's'}</Text> : null}
+              {scope.state === 'done' && scope.outdated.length === 0 ? <Text color="gray"> up to date</Text> : null}
+              {scope.note ? <Text color="red"> {clipEnd(scope.note, 40)}</Text> : null}
+            </Text>
+            {scope.outdated.map((name) => (
+              <Text key={name} color="magenta" wrap="truncate">
+                {'    '}{clipEnd(name, Math.max(8, props.columns - 8))}
+              </Text>
+            ))}
+          </Box>
+        );
+      })}
+      <Text> </Text>
+      <Text color={LIG.accent}>consistency</Text>
+      <Text color="gray">
+        {done === check.scopes.length
+          ? '  p  open the dry-run plan: promote orphans, decide conflicts'
+          : '  p  available when this check finishes'}
+      </Text>
+      <Text color="gray">{done === check.scopes.length ? '  esc back · p plan' : 'ctrl+c aborts'}</Text>
+    </Frame>
+  );
+}
+
+function ConsistencyScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
+  const phase = props.model.phase;
+  if (phase.type !== 'consistency') return null;
+  const { view } = phase;
+  const promotes = view.plan.promotes;
+  const conflicts = view.plan.conflicts;
+  const dangling = view.plan.dangling;
+  const width = Math.max(20, props.columns - 4);
+  const included = new Set(view.include);
+  const lines = Math.max(4, props.rows - 12);
+  const total = promotes.length + conflicts.length;
+  const start = scrollStart(view.index, total, lines);
+  const end = Math.min(total, start + lines);
+  const promoteRows: ReactNode[] = [];
+  const conflictRows: ReactNode[] = [];
+
+  for (let i = start; i < end; i += 1) {
+    const focused = i === view.index;
+    if (i < promotes.length) {
+      const step = promotes[i]!;
+      const checked = included.has(promoteKey(step.skill, step.from));
+      promoteRows.push(
+        <Text key={`p:${promoteKey(step.skill, step.from)}`} wrap="truncate" color={focused ? LIG.accent : undefined}>
+          {focused ? '› ' : '  '}
+          {checked ? '[x] ' : '[ ] '}
+          {clipEnd(`${step.skill.name}  ${shortenPath(step.from)} → ${shortenPath(step.to)}`, width - 5)}
+        </Text>,
+      );
+      continue;
+    }
+    const step = conflicts[i - promotes.length]!;
+    const key = conflictKey(step.skill, step.agentPath);
+    const choice = view.choices[key] ?? 'skip';
+    const label = choice === 'upstream' ? 'upstream' : choice === 'local' ? 'local copy' : 'skip';
+    conflictRows.push(
+      <Text key={`c:${key}`} wrap="truncate" color={focused ? LIG.accent : undefined}>
+        {focused ? '› ' : '  '}
+        {clipEnd(`! ${step.skill.name}  ${choice === 'skip' ? 'needs a decision' : label}  (enter)`, width - 3)}
+      </Text>,
+    );
+  }
+
+  return (
+    <Frame {...props} title="Consistency plan · dry run">
+      <Text color="gray" wrap="truncate">
+        {view.scopeLabel} · {promotes.length} promote · {conflicts.length} conflict · nothing has run yet
+      </Text>
+      <Text> </Text>
+      <Text bold color={LIG.accent}>promote orphans</Text>
+      {promotes.length === 0 ? <Text color="gray">  none</Text> : null}
+      {promoteRows}
+      <Text> </Text>
+      <Text bold color={LIG.accent}>conflicts, need a decision</Text>
+      {conflicts.length === 0 ? <Text color="gray">  none</Text> : null}
+      {conflictRows}
+      {dangling.length > 0 ? (
+        <Text color="gray" wrap="truncate">
+          {'  '}{dangling.length} dangling link{dangling.length === 1 ? '' : 's'} reported, not rewritten
+        </Text>
+      ) : null}
+      <Text> </Text>
+      <Text color="gray" wrap="truncate">
+        space include · enter decide a conflict · a apply chosen steps · esc back
+      </Text>
+    </Frame>
+  );
+}
+
+function ConflictScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
+  const phase = props.model.phase;
+  if (phase.type !== 'conflict') return null;
+  const step = phase.view.plan.conflicts[phase.index];
+  if (!step) return null;
+  const key = conflictKey(step.skill, step.agentPath);
+  const choice = phase.view.choices[key] ?? 'skip';
+  const width = Math.max(20, props.columns - 4);
+  const diffRows = Math.max(3, props.rows - 13);
+  const diff = phase.diff?.rows.slice(0, diffRows) ?? [];
+  return (
+    <Frame {...props} title={`Conflict · ${step.skill.name}`}>
+      <Text wrap="truncate">agent <Text color="gray">{clipEnd(shortenPath(step.agentPath), width - 7)}</Text></Text>
+      <Text wrap="truncate">canonical <Text color="gray">{clipEnd(shortenPath(step.canonicalPath), width - 11)}</Text></Text>
+      <Text color={step.hasSource ? 'green' : 'yellow'}>
+        {step.hasSource ? 'upstream source available' : 'no upstream source — pick a side from the diff'}
+      </Text>
+      <Text color="gray">{`choice: ${choice}`}</Text>
+      <Text> </Text>
+      {phase.error ? <Text color="red">{clipEnd(phase.error, width)}</Text> : null}
+      {phase.diff ? (
+        <>
+          <Text color={LIG.accent} wrap="truncate">
+            {clipEnd(`${phase.diff.leftLabel}  |  ${phase.diff.rightLabel}`, width)}
+          </Text>
+          {diff.map((row, index) => (
+            <Text key={index} wrap="truncate">
+              <Text color="gray">{clipEnd(row.left, Math.floor(width / 2)).padEnd(Math.floor(width / 2))}</Text>
+              {clipEnd(row.right, Math.floor(width / 2))}
+            </Text>
+          ))}
+        </>
+      ) : null}
+      <Text> </Text>
+      <Text color="gray" wrap="truncate">
+        {step.hasSource ? 'u use upstream · ' : ''}l use local copy · s skip · esc back
+      </Text>
+    </Frame>
+  );
+}
+
+function CoverageScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
+  const phase = props.model.phase;
+  if (phase.type !== 'coverage') return null;
+  const { view } = phase;
+  const width = Math.max(20, props.columns - 4);
+  const desired = new Set(view.desired);
+  const names = view.skills.map((skill) => skill.name).join(', ');
+  const start = scrollStart(view.index, view.agents.length, Math.max(3, props.rows - 10));
+  const excluded = view.agents.filter((agent) => !desired.has(agent.agent) && agent.states.some((state) => state !== 'missing'));
+  const copies = view.agents.filter((agent) => agent.states.includes('copy'));
+  const dangling = view.agents.filter((agent) => agent.states.includes('dangling'));
+  return (
+    <Frame {...props} title={`Coverage · ${view.skills.length} skill${view.skills.length === 1 ? '' : 's'}`}>
+      <Text color="gray" wrap="truncate">{clipEnd(names, width)}</Text>
+      <Text> </Text>
+      {view.agents.slice(start, start + Math.max(3, props.rows - 10)).map((agent, offset) => {
+        const index = start + offset;
+        const focused = index === view.index;
+        const ticked = desired.has(agent.agent);
+        return (
+          <Text key={agent.agent} wrap="truncate" color={focused ? LIG.accent : undefined}>
+            {focused ? '› ' : '  '}
+            {ticked ? '[x] ' : '[ ] '}
+            {agent.agent.padEnd(24)}
+            <Text color={agentStateColor(agent.states)}>{agentStateLabel(agent.states)}</Text>
+          </Text>
+        );
+      })}
+      <Text> </Text>
+      {copies.length > 0 ? <Text color="yellow" wrap="truncate">copy stays until a consistency replace: {copies.map((agent) => agent.agent).join(', ')}</Text> : null}
+      {dangling.length > 0 ? <Text color="red" wrap="truncate">dangling links are reported, not rewritten: {dangling.map((agent) => agent.agent).join(', ')}</Text> : null}
+      {excluded.length > 0 ? <Text color="gray" wrap="truncate">untick removes a link only; the canonical skill stays.</Text> : null}
+      <Text color="gray" wrap="truncate">
+        space tick · j/k move · a apply · esc back
+      </Text>
+    </Frame>
+  );
+}
+
 function ScanScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
   const spin = useSpinner();
   const scan = props.model.scan;
@@ -145,7 +383,7 @@ function ScanScreen(props: { model: AppModel; version: string; columns: number; 
   const count = scan && scan.total > 0 ? `${scan.completed} / ${scan.total}` : null;
   return (
     <Frame {...props} title="Scanning">
-      <Text color="cyan">
+      <Text color={LIG.accent}>
         {spin} {scan?.label ?? 'Scanning skills'}
       </Text>
       {count ? <Text> {count}</Text> : null}
@@ -175,18 +413,32 @@ function LogScreen(props: { model: AppModel; version: string; columns: number; r
   );
 }
 
+function sameEntry(row: SkillListEntry, entry: SkillListEntry | null): boolean {
+  if (!entry) return false;
+  if (row.kind === 'header' && entry.kind === 'header') return row.id === entry.id;
+  if (row.kind === 'skill' && entry.kind === 'skill') return row.skill.id === entry.skill.id;
+  return false;
+}
+
 function BrowseScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
   const { model, columns, rows } = props;
   const stacked = columns < 76;
-  const bodyHeight = Math.max(6, rows - 4);
+  // The remove confirmation is a multi-line block, so it takes rows from the body.
+  const footerHeight = model.phase.type === 'confirm-remove' ? removeConfirmationLines(removalTargets(model)).length : 1;
+  const bodyHeight = Math.max(6, rows - 4 - (footerHeight - 1));
   const listWidth = stacked ? columns : Math.max(28, Math.min(42, Math.floor(columns * 0.36)));
   const listHeight = stacked ? Math.max(4, Math.floor(bodyHeight * 0.5)) : bodyHeight;
   const visible = visibleSkills(model);
+  const entry = selectedEntry(model);
   const selected = selectedSkill(model);
   const inner = Math.max(1, listHeight - 2);
-  const entries = groupSkills(visible);
+  const entries = listEntries(model);
   const windowRows = listWindow(entries, model.selected, inner);
   const scope = scopeText(model);
+  const marked = new Set(model.marked);
+  const lineWidth = Math.max(10, (stacked ? columns : listWidth) - 4);
+  const detailRows = Math.max(8, (stacked ? Math.max(6, bodyHeight - listHeight - 1) : listHeight) - 2);
+  const detailColumns = Math.max(24, (stacked ? columns : columns - listWidth) - 4);
 
   return (
     <Box flexDirection="column" width={columns} height={rows}>
@@ -197,25 +449,35 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
           height={listHeight}
           flexShrink={0}
           flexDirection="column"
-          borderStyle="single"
-          borderColor="gray"
+          paddingLeft={2}
         >
-          {windowRows.length === 0 ? <Text color="gray"> No skills</Text> : null}
-          {windowRows.map((entry) =>
-            entry.kind === 'header' ? (
-              <Text key={entry.id} bold color="cyan" wrap="truncate">
-                {clipEnd(` ${entry.label}`, Math.max(10, (stacked ? columns : listWidth) - 2))}
-              </Text>
-            ) : (
+          {windowRows.length === 0 ? <Text color="gray">No skills</Text> : null}
+          {windowRows.map((row) => {
+            const focused = sameEntry(row, entry);
+            if (row.kind === 'header') {
+              return (
+                <Text
+                  key={row.id}
+                  bold
+                  wrap="truncate"
+                  color={focused ? 'black' : LIG.accent}
+                  backgroundColor={focused ? 'gray' : undefined}
+                >
+                  {clipEnd(row.label, lineWidth).padEnd(focused ? lineWidth : 0)}
+                </Text>
+              );
+            }
+            return (
               <SkillLine
-                key={entry.skill.id}
-                skill={entry.skill}
-                selected={entry.skillIndex === model.selected}
-                width={Math.max(10, (stacked ? columns : listWidth) - 2)}
-                outdated={model.updates[entry.skill.id] === 'outdated'}
+                key={row.skill.id}
+                skill={row.skill}
+                selected={focused}
+                marked={marked.has(row.skill.id)}
+                width={lineWidth}
+                outdated={model.updates[row.skill.id] === 'outdated'}
               />
-            ),
-          )}
+            );
+          })}
         </Box>
         <Box
           flexGrow={1}
@@ -223,14 +485,25 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
           flexDirection="column"
           borderStyle="single"
           borderColor="gray"
+          borderTop={stacked}
+          borderBottom={false}
+          borderLeft={!stacked}
+          borderRight={false}
           paddingX={1}
         >
-          {selected ? (
+          {entry?.kind === 'header' ? (
+            <SectionDetail
+              label={entry.label}
+              skills={selectedSkills(model)}
+              rows={detailRows}
+              columns={detailColumns}
+            />
+          ) : selected ? (
             <Detail
               skill={selected}
               model={model}
-              rows={Math.max(8, (stacked ? Math.max(6, bodyHeight - listHeight) : listHeight) - 2)}
-              columns={Math.max(24, (stacked ? columns : columns - listWidth) - 4)}
+              rows={detailRows}
+              columns={detailColumns}
               scrollKeys={model.phase.type !== 'filter'}
             />
           ) : (
@@ -243,11 +516,52 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
   );
 }
 
+function SectionDetail(props: { label: string; skills: SkillRow[]; rows: number; columns: number }) {
+  const declared = (value: SkillRow['declaredBy']): number =>
+    props.skills.filter((skill) => skill.declaredBy === value).length;
+  const committed = props.skills.filter((skill) => skill.workspace === 'tracked' || skill.workspace === 'dirty').length;
+  const dirty = props.skills.filter((skill) => skill.workspace === 'dirty' || skill.workspace === 'visible').length;
+  return (
+    <Box flexDirection="column" height={props.rows} overflow="hidden">
+      <Text bold wrap="truncate">
+        {clipEnd(props.label, props.columns)}
+      </Text>
+      <Text color="gray" wrap="truncate">
+        {props.skills.length} skills
+      </Text>
+      <Text> </Text>
+      <Text wrap="truncate">
+        <Text color="gray">{'no info  '}</Text>
+        {declared(undefined)}
+      </Text>
+      <Text wrap="truncate">
+        <Text color="gray">{'package  '}</Text>
+        {declared('package')}
+      </Text>
+      <Text wrap="truncate">
+        <Text color="gray">{'git      '}</Text>
+        {committed}
+      </Text>
+      <Text wrap="truncate">
+        <Text color="gray">{'unclean  '}</Text>
+        {dirty}
+      </Text>
+      <Text> </Text>
+      <Text color="gray" wrap="truncate">
+        space marks the section
+      </Text>
+      <Text color="gray" wrap="truncate">
+        d remove · u update
+      </Text>
+    </Box>
+  );
+}
+
 function Header(props: { model: AppModel; version: string; columns: number; scope: string; count: number }) {
   return (
     <Box flexDirection="column">
       <Text wrap="truncate">
-        <Text bold color="cyan">
+        <Text bold color={LIG.accent}>
           skilly
         </Text>
         <Text color="gray"> {props.version} </Text>
@@ -255,6 +569,7 @@ function Header(props: { model: AppModel; version: string; columns: number; scop
         <Text color="gray">
           {' '}
           {props.count}/{props.model.skills.length}
+          {props.model.marked.length > 0 ? `  ●${props.model.marked.length}` : ''}
           {props.model.query ? `  /${props.model.query}` : ''}
         </Text>
       </Text>
@@ -265,16 +580,32 @@ function Header(props: { model: AppModel; version: string; columns: number; scop
   );
 }
 
-function SkillLine(props: { skill: SkillRow; selected: boolean; width: number; outdated: boolean }) {
-  const mark = statusMark(props.skill.status, props.outdated);
-  const name = clipEnd(props.skill.name, Math.max(1, props.width - 2));
-  const line = `${mark} ${name}`.padEnd(props.width).slice(0, props.width);
+function workspaceLabel(state: SkillRow['workspace']): string {
+  switch (state) {
+    case 'dirty':
+      return 'dirty vs HEAD';
+    case 'visible':
+      return 'untracked, git sees it';
+    case 'tracked':
+      return 'tracked, clean';
+    case 'ignored':
+      return 'untracked, ignored';
+    default:
+      return '—';
+  }
+}
+
+function SkillLine(props: { skill: SkillRow; selected: boolean; marked: boolean; width: number; outdated: boolean }) {
+  const declared = declaredGlyph(props.skill.declaredBy);
+  const name = clipEnd(props.skill.name, Math.max(1, props.width - 4));
+  const line = `${declared} ${name}`.padEnd(props.width).slice(0, props.width);
+  const color = props.selected
+    ? 'black'
+    : props.marked
+      ? 'yellow'
+      : healthColor(props.skill, props.outdated);
   return (
-    <Text
-      wrap="truncate"
-      backgroundColor={props.selected ? 'cyan' : undefined}
-      color={props.selected ? 'black' : props.outdated ? 'magenta' : props.skill.status === 'missing' ? 'red' : undefined}
-    >
+    <Text wrap="truncate" backgroundColor={props.selected ? 'gray' : undefined} color={color}>
       {line}
     </Text>
   );
@@ -282,26 +613,33 @@ function SkillLine(props: { skill: SkillRow; selected: boolean; width: number; o
 
 function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns: number; scrollKeys: boolean }) {
   const hint = layoutHint(props.skill.layout);
+  const trackedNote = gitTrackedNote(props.skill);
   const valueWidth = Math.max(8, props.columns - 10);
   const fields: Array<[string, string]> = [
-    ['scope', props.skill.scope],
     ['path', props.skill.path ? shortenPath(props.skill.path) : '—'],
-    ['layout', layoutLabel(props.skill.layout)],
+    ['layout', layoutLabel(props.skill.layout, { linkPath: props.skill.path, projectPath: props.skill.projectPath })],
     ['source', props.skill.source ?? '—'],
+    ['declared', declaredDetail(props.skill)],
+    ['git', workspaceLabel(props.skill.workspace)],
+    ['git tracked', gitTrackedDetail(props.skill)],
     ['agents', props.skill.agents.length > 0 ? props.skill.agents.join(', ') : '—'],
     ['status', `${props.skill.status} · ${updateLabel(props.model.updates[props.skill.id])}`],
   ];
   const [body, setBody] = useState<string | null>(null);
   const [readState, setReadState] = useState<'loading' | 'missing' | 'ready'>('loading');
   const [offset, setOffset] = useState(0);
-  const chrome = 1 + (props.skill.blurb ? 1 : 0) + fields.length + (hint ? 1 : 0) + 2;
-  const bodyRows = Math.max(3, props.rows - chrome);
-  const wrapped = body ? wrapText(body, props.columns) : [];
-  const maxOffset = Math.max(0, wrapped.length - bodyRows);
+  const core = 1 + (props.skill.blurb ? 1 : 0) + fields.length + (hint ? 1 : 0) + (trackedNote ? 1 : 0) + 1;
+  const roomy = props.rows - core >= 3;
+  const bodyRows = Math.max(0, props.rows - core - (roomy ? 1 : 0));
+  const rendered: MdLine[] = useMemo(
+    () => (body ? renderMarkdown(body, props.columns) : []),
+    [body, props.columns],
+  );
+  const maxOffset = Math.max(0, rendered.length - bodyRows);
   const shownOffset = Math.min(offset, maxOffset);
-  const linesRef = useRef(wrapped);
+  const linesRef = useRef(rendered);
   const rowsRef = useRef(bodyRows);
-  linesRef.current = wrapped;
+  linesRef.current = rendered;
   rowsRef.current = bodyRows;
 
   useEffect(() => {
@@ -336,7 +674,7 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
     { isActive: props.scrollKeys },
   );
 
-  const view = wrapped.slice(shownOffset, shownOffset + bodyRows);
+  const view = rendered.slice(shownOffset, shownOffset + bodyRows);
   const bodyLabel =
     readState === 'loading'
       ? 'Reading SKILL.md…'
@@ -359,16 +697,27 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
         </Text>
       ))}
       {hint ? <Text color="yellow" wrap="truncate">{clipEnd(hint, props.columns)}</Text> : null}
-      <Text color="gray"> </Text>
-      <Text color="cyan" wrap="truncate">
-        {bodyLabel}
-        {wrapped.length > bodyRows ? `  ${shownOffset + 1}–${Math.min(wrapped.length, shownOffset + bodyRows)}/${wrapped.length}  [ ]` : ''}
-      </Text>
-      {view.map((line, index) => (
-        <Text key={`${shownOffset + index}:${line}`} wrap="truncate">
-          {line.length > 0 ? line : ' '}
-        </Text>
-      ))}
+      {trackedNote ? <Text color="yellow" wrap="truncate">{clipEnd(trackedNote, props.columns)}</Text> : null}
+      {roomy ? <Text color="gray"> </Text> : null}
+      {bodyRows > 0 ? (
+        <>
+          <Text color={LIG.accent} wrap="truncate">
+            {bodyLabel}
+            {rendered.length > bodyRows ? `  ${shownOffset + 1}–${Math.min(rendered.length, shownOffset + bodyRows)}/${rendered.length}  [ ]` : ''}
+          </Text>
+          {view.map((line, index) => (
+            <Text key={shownOffset + index} wrap="truncate">
+              {line.length === 0
+                ? ' '
+                : line.map((span, spanIndex) => (
+                    <Text key={spanIndex} color={span.color} bold={span.bold} italic={span.italic}>
+                      {span.text}
+                    </Text>
+                  ))}
+            </Text>
+          ))}
+        </>
+      ) : null}
     </Box>
   );
 }
@@ -398,14 +747,28 @@ function EmptyDetail(props: { model: AppModel }) {
 }
 
 function Footer(props: { model: AppModel; columns: number; selected: SkillRow | null }) {
+  if (props.model.phase.type === 'confirm-remove') {
+    return (
+      <Box flexDirection="column">
+        {removeConfirmationLines(removalTargets(props.model)).map((line) => (
+          <Text key={line} color="gray">
+            {line}
+          </Text>
+        ))}
+      </Box>
+    );
+  }
   let text = FOOTER;
   if (props.model.phase.type === 'filter') text = `filter: ${props.model.query}   enter apply · esc cancel`;
-  if (props.model.phase.type === 'confirm-remove' && props.selected) {
-    const where = props.selected.scope === 'global' ? 'global' : shortenPath(props.selected.projectPath ?? '');
-    const symlinkInstall = props.selected.layout.kind === 'symlink' && props.selected.layout.target;
-    text = symlinkInstall
-      ? `Unlink ${props.selected.name} in ${where}? Only that install link is removed.  y / n`
-      : `Remove ${props.selected.name} from ${where}?  y confirm · n cancel`;
+  if (props.model.phase.type === 'confirm-purge' && props.model.leftover[0]) {
+    const rest = props.model.leftover.length > 1 ? ` (+${props.model.leftover.length - 1} more)` : '';
+    text = `Delete leftover directory ${props.model.leftover[0].path}?${rest} This cannot be undone.  y purge · n keep`;
+  }
+  if (props.model.phase.type === 'confirm-sync' && props.selected?.projectPath) {
+    text = `Restore ${shortenPath(props.selected.projectPath)} skills to its HEAD lock? Local-only skills are kept.  y sync · n cancel`;
+  }
+  if (props.model.phase.type === 'browse' && props.model.marked.length > 0) {
+    text = `${props.model.marked.length} marked — space unmark · d remove marked · esc clears marks`;
   }
   return (
     <Text color="gray" wrap="truncate">
@@ -425,7 +788,7 @@ function Frame(props: {
   return (
     <Box flexDirection="column" width={props.columns} height={props.rows}>
       <Text>
-        <Text bold color="cyan">
+        <Text bold color={LIG.accent}>
           skilly
         </Text>
         <Text color="gray"> {props.version} </Text>
@@ -438,8 +801,7 @@ function Frame(props: {
   );
 }
 
-function scopeText(model: AppModel): string {
-  switch (model.scope.kind) {
+function scopeText(model: AppModel): string {  switch (model.scope.kind) {
     case 'all':
       return 'all';
     case 'global':
