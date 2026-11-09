@@ -25,14 +25,14 @@ useHead({ title: 'skilly' })
           <span class="bar bar--focus">▌</span><span>~/.claude/skills</span><span class="c-dim"> (global)</span>
         </div>
         <div class="tr tr--active">
-          <span class="bar bar--focus">▌</span><span class="glyph">L</span><span class="name">writing-plans</span>
+          <span class="bar bar--focus">▌</span><span class="name">writing-plans</span>
         </div>
-        <div class="tr"><span class="bar bar--section">▌</span><span class="glyph">L</span><span class="name">brainstorming</span></div>
-        <div class="tr"><span class="bar bar--section">▌</span><span class="glyph c-red">L</span><span class="name c-red">code-review</span></div>
-        <div class="tr"><span class="bar bar--section">▌</span><span class="glyph">P</span><span class="name">x18n ↑</span></div>
-        <div class="tr"><span class="bar"> </span><span class="glyph c-yellow">L</span><span class="name c-yellow">taze</span></div>
-        <div class="tr"><span class="bar"> </span><span class="glyph"> </span><span class="name c-gray">local-experiment</span></div>
-        <div class="tr"><span class="bar"> </span><span class="glyph">L</span><span class="name">release-notes</span></div>
+        <div class="tr"><span class="bar bar--section">▌</span><span class="name">brainstorming</span></div>
+        <div class="tr"><span class="bar bar--section">▌</span><span class="name c-red">code-review</span></div>
+        <div class="tr"><span class="bar bar--section">▌</span><span class="name">x18n ↑</span></div>
+        <div class="tr"><span class="bar"> </span><span class="name c-yellow">taze</span></div>
+        <div class="tr"><span class="bar"> </span><span class="name c-gray">local-experiment</span></div>
+        <div class="tr"><span class="bar"> </span><span class="name">release-notes</span></div>
       </div>
       <div class="term-foot">
         <span>j/k move</span><span>space mark</span><span>c check</span><span>u update</span
@@ -43,8 +43,6 @@ useHead({ title: 'skilly' })
     <ul class="legend">
       <li><span class="swatch c-green">▌</span>left bar: the cursor</li>
       <li><span class="swatch c-dim">▌</span>left bar, dim: marked, or inside the current directory</li>
-      <li><span class="swatch">P</span>declared by a package.json</li>
-      <li><span class="swatch">L</span>declared by a lock file</li>
       <li><span class="swatch">↑</span>upstream has a newer version</li>
       <li><span class="swatch c-red">■</span>red: declared but not installed</li>
       <li><span class="swatch c-yellow">■</span>yellow: modified in git</li>

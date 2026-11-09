@@ -5,7 +5,6 @@ const slots = [
   ['cursor', 'exactly one row', 'left bar, terminal green'],
   ['marked', 'on or off', 'left bar, dim'],
   ['section', 'row sits in the open directory', 'left bar, dim'],
-  ['declaration', 'package / lock / none', 'glyph column: P, L, blank'],
   ['update', 'current / outdated / not checked', '↑ after the name'],
   ['health', 'not installed / dirty / unknown / fine', 'name colour'],
   ['git', '?? / !! / A / M / MM / D / clean', 'detail pane'],
@@ -19,7 +18,7 @@ const slots = [
     <DocsNav />
     <article class="prose">
       <p class="kicker">dimensions</p>
-      <h2 style="margin-top: 0">A row carries nine facts. It has five slots.</h2>
+      <h2 style="margin-top: 0">A row carries eight facts. It has four slots.</h2>
       <p class="lede">
         The list is dense on purpose, so the question is never "what else can I show" but "which slot
         shows what". Below is the current assignment, then the reasoning that keeps it from turning
@@ -46,15 +45,15 @@ const slots = [
             <span class="bar bar--focus">▌</span><span>~/.claude/skills</span><span class="c-dim"> (global)</span>
           </div>
           <div class="tr tr--active">
-            <span class="bar bar--focus">▌</span><span class="glyph">L</span><span class="name">writing-plans</span>
+            <span class="bar bar--focus">▌</span><span class="name">writing-plans</span>
           </div>
-          <div class="tr"><span class="bar bar--section">▌</span><span class="glyph">L</span><span class="name">brainstorming</span></div>
-          <div class="tr"><span class="bar"> </span><span class="glyph">P</span><span class="name">x18n ↑</span></div>
-          <div class="tr"><span class="bar"> </span><span class="glyph"></span><span class="name">plain install</span></div>
-          <div class="tr"><span class="bar"> </span><span class="glyph c-red">L</span><span class="name c-red">declared-not-installed</span></div>
-          <div class="tr"><span class="bar"> </span><span class="glyph c-yellow">L</span><span class="name c-yellow">modified-in-git</span></div>
-          <div class="tr"><span class="bar"> </span><span class="glyph c-gray">L</span><span class="name c-gray">git-said-nothing</span></div>
-          <div class="tr"><span class="bar"> </span><span class="glyph">L</span><span class="name c-dim">marked, cursor elsewhere</span></div>
+          <div class="tr"><span class="bar bar--section">▌</span><span class="name">brainstorming</span></div>
+          <div class="tr"><span class="bar"> </span><span class="name">x18n ↑</span></div>
+          <div class="tr"><span class="bar"> </span><span class="name">plain install</span></div>
+          <div class="tr"><span class="bar"> </span><span class="name c-red">declared-not-installed</span></div>
+          <div class="tr"><span class="bar"> </span><span class="name c-yellow">modified-in-git</span></div>
+          <div class="tr"><span class="bar"> </span><span class="name c-gray">git-said-nothing</span></div>
+          <div class="tr"><span class="bar"> </span><span class="name c-dim">marked, cursor elsewhere</span></div>
         </div>
       </figure>
 
@@ -68,11 +67,11 @@ const slots = [
         broken ones findable in a list of thirty.
       </p>
       <p>
-        Everything else that used to be colour moved to a glyph or to the detail pane: declarations
-        became <code>P</code> and <code>L</code>, updates became <code>↑</code>, and the rest (git
-        class, agent links, lock state) lives in the pane, one line per fact. A fact the glyph already
-        carries does not get a line: <code>P</code> is a symlinked package, <code>L</code> is a copied
-        directory, so there is no <code>layout</code> row at all.
+        Everything else that used to be colour moved to the detail pane: git class, agent links, lock
+        state, and what declares the skill at all (<code>package.json</code>, or the lock alone), one
+        line per fact. The list keeps no column for any of it. A package skill that is installed is a
+        symlink and a lock-only skill is a copied directory, so a <code>layout</code> line would repeat
+        what the pane already implies, and it does not exist.
       </p>
       <p>
         A red row can come from two places. The lock file lists a name that no longer has an install, or
@@ -81,21 +80,22 @@ const slots = [
         declared. Both scans start at the project root. A monorepo whose skills live in a workspace
         package's dependencies is only covered when <code>skills-npm.config.ts</code> says
         <code>recursive: true</code>, which is the same flag the CLI gets as <code>-r</code>.
+      </p>
 
       <h3>The open question</h3>
       <p>Three arrangements are on the table. Only one of them can use colour.</p>
       <ul>
         <li>
           <strong>A — colour is health.</strong> Broken installs stand out. An outdated copy is a footnote,
-          not a problem, so it gets a glyph.
+          not a problem, so it gets a mark (<code>↑</code>), not a colour.
         </li>
         <li>
           <strong>B — colour is git.</strong> Green for tracked, yellow for dirty, gray for ignored. A row
-          then tells you what happens to your working tree, and health falls back to a glyph.
+          then tells you what happens to your working tree, and health has to fall back to a mark.
         </li>
         <li>
           <strong>C — colour is update state.</strong> Cyan for behind upstream. But most rows are current,
-          so the colour carries no information for the majority, and a missing directory needs a glyph
+          so the colour carries no information for the majority, and a missing directory needs a mark
           instead.
         </li>
       </ul>

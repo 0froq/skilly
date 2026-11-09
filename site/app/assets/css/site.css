@@ -299,12 +299,6 @@ p {
   color: var(--term-row);
 }
 
-.glyph {
-  display: inline-block;
-  width: 2ch;
-  flex: none;
-}
-
 .name {
   overflow: hidden;
   text-overflow: ellipsis;

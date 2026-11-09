@@ -265,25 +265,25 @@ recorded, `dropped` = decided against.
 
 - **E1 (settled).** The detail pane drops the `scope` row. The tree already
   groups by global and project.
-- **E2 (settled).** Two orthogonal channels, no `t` column.
+- **E2 (settled).** One channel per question, and the list carries only two of
+  them.
   - Section header carries the lock state: `ghfs ⚿ 3 skills` when
     `skills-lock.json` is in HEAD, `ghfs ⚿̸ 3 skills` when it exists only in the
     working tree, nothing when the project has no lock at all.
-  - Row icon carries `declaredBy` with glyphs, not letters: `●` package, `○`
-    lock, `·` no install info. Filled means the version is pinned by a
-    dependency tree, hollow means it is pinned by the lock alone.
-  - Colour carries health only, so it never overlaps the icon: default normal,
-    yellow `workspace=dirty`, red `status=missing`, magenta outdated, grey
-    `status=unknown`. Selection stays a grey background, `space` stays a yellow
-    mark.
+  - Colour carries health only: red `status=missing`, yellow `workspace=dirty`,
+    grey `status=unknown`, normal otherwise. Selection is a background plus a
+    green left bar; `space` and the open section are a dim left bar.
+  - No declaration glyph on the row. `declaredBy` is a fact the pane states in
+    one line (`declared`), and the list keeps no column for it.
+  - Update state is a `↑` after the name, not a colour.
   - Git state never reaches the list. The detail pane shows one `git` line in
     git's own vocabulary: the porcelain code as `git status` prints it (`??`
     untracked, `!!` ignored, `A`, `M`, `MM`, `D`), `clean` when the path is
     committed and unchanged, `—` when git said nothing about it. No skilly word
     for any of it, and a read-only note when the path is committed.
-- **E3 (settled).** Delete `statusMark()` from `groups.ts` and its test cases.
-  `SkillLine` uses `declaredGlyph()`, nothing else calls it. The section mark
-  (`⚿` / `⚿̸`) comes from `lockGlyph()` and is a separate channel.
+- **E3 (settled).** `statusMark()` and `declaredGlyph()` are both gone from
+  `groups.ts` / `views.ts` with their tests. The section mark (`⚿` / `⚿̸`) comes
+  from `lockGlyph()` and is a separate channel.
 
 ## F. Notes
 

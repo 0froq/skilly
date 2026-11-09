@@ -59,20 +59,18 @@ project_globs = ["~/code/0froq/**"]
 
 ## 标记
 
-一个槽位只表达一件事：字色只表示健康，其余维度各自用字形或详情页。
+一个槽位只表达一件事：字色只表示健康，其余维度都在详情页。
 
 | 位置 | 标记 | 含义 |
 | --- | --- | --- |
 | 左侧竖条 | `▌` 绿 | 光标所在行 |
 | 左侧竖条 | `▌` 深灰 | 已标记（`space`），或属于当前展开的目录 |
-| 字形列 | `P` | `package`：由 `package.json` 声明 |
-| 字形列 | `L` | `lock`：只由 `skills-lock.json` 声明 |
 | 名字后面 | `↑` | 上游有更新 |
 | 字色 | 红 | 声明了但没装：lock 里有，或依赖的包里带着 |
 | 字色 | 黄 | `workspace=dirty`，工作区有未提交改动 |
 | 字色 | 灰 | git 判断不了（不在任何仓库里等） |
 
-健康的行没有颜色，这样一屏里出问题的行才找得出来。git 分类、agent 链接、lock 归属都在详情页各占一行。没有 `layout` 行：`P` 装了必然是 symlink，`L` 装了必然是 canonical 目录，路径没了本来就是红行。
+健康的行没有颜色，这样一屏里出问题的行才找得出来。声明来源（`package.json` / `skills-lock.json`）、git 分类、agent 链接、lock 归属都在详情页各占一行。列表里不占列：装过的包必然是 symlink，canonical 目录必然是 `skills add` 装进来的，路径没了本来就是红行。
 
 依赖扫描从项目根开始。monorepo 里技能只挂在子包依赖上时，要 `skills-npm.config.ts` 里写 `recursive: true` 才会跟着扫，`S` 也会带同样的 `-r` 给 `experimental_sync`。
 
