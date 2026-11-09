@@ -72,7 +72,7 @@ project_globs = ["~/code/0froq/**"]
 | 字色 | 黄 | `workspace=dirty`，工作区有未提交改动 |
 | 字色 | 灰 | git 判断不了（不在任何仓库里等） |
 
-健康的行没有颜色，这样一屏里出问题的行才找得出来。git 分类、agent 链接、lock 归属都在详情页各占一行。`layout` 只在路径反常时才出现：`P` 装了必然是 symlink，`L` 装了必然是 canonical 目录，所以这两种情况不占一行。
+健康的行没有颜色，这样一屏里出问题的行才找得出来。git 分类、agent 链接、lock 归属都在详情页各占一行。没有 `layout` 行：`P` 装了必然是 symlink，`L` 装了必然是 canonical 目录，路径没了本来就是红行。
 
 依赖扫描从项目根开始。monorepo 里技能只挂在子包依赖上时，要 `skills-npm.config.ts` 里写 `recursive: true` 才会跟着扫，`S` 也会带同样的 `-r` 给 `experimental_sync`。
 

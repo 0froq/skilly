@@ -154,14 +154,17 @@ recorded, `dropped` = decided against.
 
 ## D. Layout
 
-- **D1 (settled).** No `origin` / `fanout` fields. The `path` row carries it:
-  a plain path when the path is real, `path: <link> -> <target>` when the skill
-  path itself is a symlink. `layout` stops being a first-class dimension.
+- **D1 (settled).** No `origin` / `fanout` fields, and no layout row on screen.
+  `P` means sync linked a package into the store, so an installed package row is
+  a symlink by construction; `L` means `skills add` copied the skill, so it is a
+  canonical directory; a path that is gone is already a red row with no path.
+  Nothing is left for the pane to say. `inspectLayout()` survives as internal
+  data that removal reads, never as display.
 - **D2 (dropped).** The `origin: canonical | self-link | copy` proposal mixed
   disk shape with fan-out and install root. Replaced by D1.
-- **D3 (settled).** The arrow target is shown project-relative when it sits
-  inside the project (`./x/y`), home-relative when outside (`~/x/y`). Raw
-  `readlink` text and absolute paths are both out.
+- **D3 (dropped).** Formatting a link target project-relative (`./x/y`) or
+  home-relative (`~/x/y`) went with the layout row. No screen shows a target
+  now, so `formatLinkTarget()` is gone rather than parked unused.
 
 ## G. Agent coverage
 
@@ -278,12 +281,6 @@ recorded, `dropped` = decided against.
     untracked, `!!` ignored, `A`, `M`, `MM`, `D`), `clean` when the path is
     committed and unchanged, `—` when git said nothing about it. No skilly word
     for any of it, and a read-only note when the path is committed.
-  - Layout is not a dimension of its own (E2 addendum): `P` means sync linked the
-    package into the store, so an installed package row is a symlink by
-    construction, and `L` means `skills add` copied the skill, so it is a
-    canonical directory. The detail pane shows a `layout` line only when the
-    path escapes that: a copy outside the store, or a link on a row where no
-    glyph predicts one.
 - **E3 (settled).** Delete `statusMark()` from `groups.ts` and its test cases.
   `SkillLine` uses `declaredGlyph()`, nothing else calls it. The section mark
   (`⚿` / `⚿̸`) comes from `lockGlyph()` and is a separate channel.

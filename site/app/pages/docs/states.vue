@@ -71,9 +71,8 @@ const slots = [
         Everything else that used to be colour moved to a glyph or to the detail pane: declarations
         became <code>P</code> and <code>L</code>, updates became <code>↑</code>, and the rest (git
         class, agent links, lock state) lives in the pane, one line per fact. A fact the glyph already
-        carries does not get a line: <code>P</code> is a symlinked package and <code>L</code> is a
-        copied directory, so <code>layout</code> only appears when the path is something else, like a
-        copy outside the store.
+        carries does not get a line: <code>P</code> is a symlinked package, <code>L</code> is a copied
+        directory, so there is no <code>layout</code> row at all.
       </p>
       <p>
         A red row can come from two places. The lock file lists a name that no longer has an install, or
