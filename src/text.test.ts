@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { stripNpmNoise } from './text.js';
+import { clipEnd, clipStart, displayWidth, padTo, stripNpmNoise } from './text.js';
 
 test('npm warn and notice lines are hidden from the scan log', () => {
   const noisy = [
@@ -15,4 +15,24 @@ test('npm warn and notice lines are hidden from the scan log', () => {
   assert.equal(cleaned.includes('npm notice'), false);
   assert.match(cleaned, /↑ alpha has an update/);
   assert.match(cleaned, /keep-me/);
+});
+
+test('a combining mark paints no cell, so padding counts cells not code units', () => {
+  assert.equal(displayWidth('⚿̸'), 1);
+  assert.equal(displayWidth('⚿'), 1);
+  assert.equal(displayWidth('~/code/app ⚿̸'), 12);
+  const padded = padTo(' ~/code/app ⚿̸', 20);
+  assert.equal(displayWidth(padded), 20);
+  assert.equal(padded.length, 21);
+});
+
+test('padding a project header ends the background on the same column as a global one', () => {
+  assert.equal(displayWidth(padTo(' global', 24)), displayWidth(padTo(' ~/code/app ⚿̸', 24)));
+});
+
+test('clip measures cells, so wide characters do not overflow', () => {
+  assert.equal(displayWidth(clipEnd('技能技能技能', 5)), 5);
+  assert.equal(clipEnd('技能技能技能', 5), '技能…');
+  assert.equal(displayWidth(clipEnd('alpha beta', 6)), 6);
+  assert.equal(clipStart('技能技能技能', 5), '…技能');
 });

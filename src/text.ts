@@ -14,18 +14,71 @@ export function shortenPath(fullPath: string, home = homedir()): string {
   return fullPath;
 }
 
+/** Cells one code point takes. Combining marks take none, CJK and emoji take two. */
+export function charWidth(char: string): number {
+  const code = char.codePointAt(0) ?? 0;
+  if (code === 0) return 0;
+  if (code >= 0x300 && code <= 0x36f) return 0;
+  if (
+    (code >= 0x1100 && code <= 0x115f) ||
+    (code >= 0x2e80 && code <= 0xa4cf) ||
+    (code >= 0xac00 && code <= 0xd7a3) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe30 && code <= 0xfe6f) ||
+    (code >= 0xff00 && code <= 0xff60) ||
+    (code >= 0xffe0 && code <= 0xffe6) ||
+    (code >= 0x1f300 && code <= 0x1f64f) ||
+    (code >= 0x1f900 && code <= 0x1f9ff) ||
+    (code >= 0x20000 && code <= 0x3fffd)
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
+/** Cells a string occupies. `⚿̸` is two code units but one cell. */
+export function displayWidth(text: string): number {
+  let total = 0;
+  for (const char of text) total += charWidth(char);
+  return total;
+}
+
+/** Pads to `width` cells, so a background painted over it ends on the same column. */
+export function padTo(text: string, width: number): string {
+  const pad = width - displayWidth(text);
+  return pad > 0 ? text + ' '.repeat(pad) : text;
+}
+
 export function clipEnd(text: string, max: number): string {
   if (max <= 0) return '';
-  if (text.length <= max) return text;
+  if (displayWidth(text) <= max) return text;
   if (max === 1) return '…';
-  return `${text.slice(0, max - 1)}…`;
+  let out = '';
+  let width = 0;
+  for (const char of text) {
+    const next = charWidth(char);
+    if (width + next > max - 1) break;
+    out += char;
+    width += next;
+  }
+  return `${out}…`;
 }
 
 export function clipStart(text: string, max: number): string {
   if (max <= 0) return '';
-  if (text.length <= max) return text;
+  if (displayWidth(text) <= max) return text;
   if (max === 1) return '…';
-  return `…${text.slice(-(max - 1))}`;
+  const chars = [...text];
+  let out = '';
+  let width = 0;
+  for (let index = chars.length - 1; index >= 0; index -= 1) {
+    const char = chars[index]!;
+    const next = charWidth(char);
+    if (width + next > max - 1) break;
+    out = char + out;
+    width += next;
+  }
+  return `…${out}`;
 }
 
 export function appendLog(current: string, chunk: string, max = 20_000): string {

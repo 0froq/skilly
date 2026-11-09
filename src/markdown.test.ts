@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { displayWidth, renderMarkdown, type MdLine } from './markdown.js';
+import { renderMarkdown, type MdLine } from './markdown.js';
+import { displayWidth } from './text.js';
 import { LIG } from './theme.js';
 
 const flat = (lines: MdLine[]): string[] => lines.map((line) => line.map((span) => span.text).join(''));
