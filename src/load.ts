@@ -17,6 +17,7 @@ import {
   type SkillRow,
 } from './model.js';
 import { parseSkillList, extractJson, type ListedSkill } from './parse.js';
+import { readDeclaredPackageSkills, skillKey, type DeclaredPackageSkill } from './packages.js';
 import { mapPool } from './pool.js';
 import { runSkills, type RunSkillsOptions } from './skills-cli.js';
 import { firstLine, shortenPath, stripNpmNoise } from './text.js';
@@ -169,10 +170,12 @@ async function finishTask(
     const parsed = parseSkillList(extractJson(result.stdout));
     const projectPath = task.projectPath;
     const usable = keepInstalled(parsed, projectPath);
+    const declared = projectPath ? await readDeclaredPackageSkills(projectPath) : [];
+    const rows = [...usable, ...uninstalledDeclarations(declared, usable)];
     const skipped = parsed.length - usable.length;
     const git = projectPath ? await readProjectGit(projectPath) : null;
     const declarations = await readDeclarations(task, git);
-    const skills = await Promise.all(usable.map((skill) => toRow(skill, task, git, declarations)));
+    const skills = await Promise.all(rows.map((skill) => toRow(skill, task, git, declarations)));
     const count = `${skills.length} skill${skills.length === 1 ? '' : 's'}${
       skipped > 0 ? ` (ignored ${skipped} outside skill dirs)` : ''
     }`;
@@ -195,6 +198,35 @@ function keepInstalled(parsed: ListedSkill[], projectPath: string | null): Liste
   if (!projectPath) return parsed;
   const base: string = projectPath;
   return parsed.filter((skill) => skill.path === null || isInstalledSkillPath(base, skill.path));
+}
+
+/**
+ * A dependency can ship a skill that was never installed (I1). The CLI only
+ * reports names that reached the lock file, so these rows come from the
+ * packages themselves.
+ */
+export function uninstalledDeclarations(
+  declared: DeclaredPackageSkill[],
+  listed: ListedSkill[],
+): ListedSkill[] {
+  const known = new Set(listed.map((skill) => skillKey(skill.name)));
+  const missing: ListedSkill[] = [];
+  for (const skill of declared) {
+    const key = skillKey(skill.name);
+    if (known.has(key)) continue;
+    known.add(key);
+    missing.push({
+      name: skill.name,
+      path: null,
+      scope: 'project',
+      agents: [],
+      source: skill.packageName,
+      sourceUrl: null,
+      sourceType: 'node_modules',
+      status: 'missing',
+    });
+  }
+  return missing;
 }
 
 const SKILLS_NPM_CONFIG = 'skills-npm.config.ts';
