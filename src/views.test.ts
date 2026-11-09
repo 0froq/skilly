@@ -5,7 +5,7 @@ import {
   agentStateLabel,
   declaredDetail,
   declaredGlyph,
-  gitTrackedDetail,
+  gitCodeLabel,
   gitTrackedNote,
   healthColor,
   removeConfirmation,
@@ -28,6 +28,7 @@ function row(overrides: Partial<SkillRow> & Pick<SkillRow, 'name' | 'scope'>): S
     layout: { kind: 'directory', target: null, canonical: true },
     blurb: null,
     lockInHead: false,
+    gitCode: null,
     workspace: 'unknown',
     ...overrides,
   };
@@ -75,10 +76,13 @@ test('the update line names what a check would say and why an update is frozen',
   );
 });
 
-test('the detail pane separates git tracked from the rest of git state', () => {
-  assert.equal(gitTrackedDetail(row({ name: 'a', scope: 'project', workspace: 'tracked' })), 'yes');
-  assert.equal(gitTrackedDetail(row({ name: 'a', scope: 'global', workspace: 'unknown' })), '—');
-  assert.equal(gitTrackedDetail(row({ name: 'a', scope: 'project', workspace: 'ignored' })), 'no');
+test('the detail pane prints git\'s own code for the install path', () => {
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '??' })), '??');
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '!!' })), '!!');
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: 'M ' })), 'M');
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: 'MM' })), 'MM');
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '' })), 'clean');
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'global', gitCode: null })), '—');
 });
 
 test('the remove prompt names what comes back (A1)', () => {

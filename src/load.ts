@@ -305,5 +305,6 @@ async function toRow(
     lockInHead: declarations.lockInHead,
     lockState: declarations.lockState,
     workspace: state?.workspace ?? 'unknown',
+    gitCode: state?.code ?? null,
   };
 }

@@ -44,6 +44,13 @@ export interface ProjectGit {
 
 export interface PathState {
   workspace: WorkspaceState;
+  /**
+   * The porcelain code that decided `workspace`, in git's own vocabulary:
+   * `??` untracked, `!!` ignored, `A `/`M `/`MM`/` D` and so on when git has a
+   * pending change, `''` when the path is committed and clean, `null` when git
+   * said nothing about it.
+   */
+  code: string | null;
   /** Any file under this path is tracked by git. */
   tracked: boolean;
   dirty: boolean;
@@ -53,6 +60,7 @@ export interface PathState {
 
 export const UNMATCHED: PathState = {
   workspace: 'unknown',
+  code: null,
   tracked: false,
   dirty: false,
   untracked: false,
@@ -92,6 +100,7 @@ export function classifyPath(relPath: string, projectGit: ProjectGit | null): Pa
   let dirty = false;
   let untracked = false;
   let ignored = false;
+  let dirtyCode: string | null = null;
   for (const entry of projectGit.entries) {
     if (!overlaps(entry.path, rel)) continue;
     if (entry.code === '??') {
@@ -103,6 +112,7 @@ export function classifyPath(relPath: string, projectGit: ProjectGit | null): Pa
       continue;
     }
     dirty = true;
+    dirtyCode ??= entry.code;
   }
 
   const tracked = hasUnder(projectGit.tracked, rel);
@@ -115,7 +125,8 @@ export function classifyPath(relPath: string, projectGit: ProjectGit | null): Pa
         : ignored
           ? 'ignored'
           : 'unknown';
-  return { workspace, tracked, dirty, untracked, ignored };
+  const code = dirtyCode ?? (untracked ? '??' : ignored ? '!!' : tracked ? '' : null);
+  return { workspace, code, tracked, dirty, untracked, ignored };
 }
 
 /** Project-relative path for an absolute skill path, or null when outside the project. */

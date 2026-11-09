@@ -25,7 +25,7 @@ import {
   conflictKey,
   declaredDetail,
   declaredGlyph,
-  gitTrackedDetail,
+  gitCodeLabel,
   gitTrackedNote,
   healthColor,
   promoteKey,
@@ -600,21 +600,6 @@ function Header(props: { model: AppModel; version: string; columns: number; scop
   );
 }
 
-function workspaceLabel(state: SkillRow['workspace']): string {
-  switch (state) {
-    case 'dirty':
-      return 'dirty vs HEAD';
-    case 'visible':
-      return 'untracked, git sees it';
-    case 'tracked':
-      return 'tracked, clean';
-    case 'ignored':
-      return 'untracked, ignored';
-    default:
-      return '—';
-  }
-}
-
 function SkillLine(props: {
   skill: SkillRow;
   selected: boolean;
@@ -649,8 +634,7 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
     ['layout', layoutLabel(props.skill.layout, { linkPath: props.skill.path, projectPath: props.skill.projectPath })],
     ['source', props.skill.source ?? '—'],
     ['declared', declaredDetail(props.skill)],
-    ['git', workspaceLabel(props.skill.workspace)],
-    ['git tracked', gitTrackedDetail(props.skill)],
+    ['git', gitCodeLabel(props.skill)],
     ['agents', props.skill.agents.length > 0 ? props.skill.agents.join(', ') : '—'],
     ['update', updateDetail(props.skill, props.model.updates[props.skill.id])],
   ];

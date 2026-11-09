@@ -30,6 +30,7 @@ function row(name: string, scope: 'global' | 'project', projectPath: string | nu
     layout: { kind: 'directory', target: null, canonical: false },
     blurb: null,
     lockInHead: false,
+    gitCode: null,
     workspace: 'unknown',
   };
 }

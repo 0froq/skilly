@@ -67,12 +67,15 @@ export function updateDetail(
   return label;
 }
 
-/** `git tracked` is detail-pane information only (E2). */
-export function gitTrackedDetail(skill: SkillRow): string {
-  if (skill.workspace === 'tracked') return 'yes';
-  if (skill.workspace === 'dirty') return 'yes · local changes';
-  if (skill.workspace === 'unknown') return '—';
-  return 'no';
+/**
+ * The install path in git's own words (E2): `??` untracked, `!!` ignored,
+ * `A`/`M`/`MM`/`D` for a pending change, `clean` when it is committed and
+ * unchanged, `—` when git said nothing about the path.
+ */
+export function gitCodeLabel(skill: Pick<SkillRow, 'gitCode'>): string {
+  if (skill.gitCode === null) return '—';
+  const code = skill.gitCode.trim();
+  return code.length > 0 ? code : 'clean';
 }
 
 export function gitTrackedNote(skill: SkillRow): string | null {

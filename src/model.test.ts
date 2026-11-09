@@ -16,6 +16,7 @@ function row(overrides: Partial<SkillRow> & Pick<SkillRow, 'name' | 'scope'>): S
     layout: { kind: 'directory', target: null, canonical: true },
     blurb: null,
     lockInHead: false,
+    gitCode: null,
     workspace: 'unknown',
     ...overrides,
   };

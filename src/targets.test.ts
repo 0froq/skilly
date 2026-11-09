@@ -18,6 +18,7 @@ function row(name: string, scope: 'global' | 'project', status: SkillRow['status
     layout: { kind: 'missing', target: null, canonical: false },
     blurb: null,
     lockInHead: false,
+    gitCode: null,
     workspace: 'unknown',
   };
 }

@@ -51,6 +51,8 @@ export interface SkillRow {
   lockInHead: boolean;
   /** How the path sits in the worktree. Global scope is always `unknown`. */
   workspace: WorkspaceState;
+  /** Git's own porcelain code for the path, shown as is. See PathState.code. */
+  gitCode: string | null;
 }
 
 export type UpdateState = 'outdated' | 'current';

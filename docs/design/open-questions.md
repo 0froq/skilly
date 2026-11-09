@@ -273,8 +273,11 @@ recorded, `dropped` = decided against.
     yellow `workspace=dirty`, red `status=missing`, magenta outdated, grey
     `status=unknown`. Selection stays a grey background, `space` stays a yellow
     mark.
-  - `workspace=tracked` is not shown in the list. It lives in the detail pane as
-    `git tracked` plus a read-only note.
+  - Git state never reaches the list. The detail pane shows one `git` line in
+    git's own vocabulary: the porcelain code as `git status` prints it (`??`
+    untracked, `!!` ignored, `A`, `M`, `MM`, `D`), `clean` when the path is
+    committed and unchanged, `—` when git said nothing about it. No skilly word
+    for any of it, and a read-only note when the path is committed.
 - **E3 (settled).** Delete `statusMark()` from `groups.ts` and its test cases.
   `SkillLine` uses `declaredGlyph()`, nothing else calls it. The section mark
   (`⚿` / `⚿̸`) comes from `lockGlyph()` and is a separate channel.
