@@ -287,6 +287,14 @@ recorded, `dropped` = decided against.
 - **E3 (settled).** `statusMark()` and `declaredGlyph()` are both gone from
   `groups.ts` / `views.ts` with their tests. The section mark (`🔒` / `🔓`) comes
   from `lockGlyph()` and is a separate channel.
+- **E4 (settled).** The update check runs on entry, not on request. Once the
+  first scan lands, the app starts `npx skills check` per scope in the
+  background (`runCheck(model, { quiet: true })`), keeps the browse screen,
+  writes `Checking updates…` into the notice line, and replaces it with the
+  result. The quiet run never sets `phase`, so it cannot steal the screen from a
+  filter or a confirmation, and it writes its final notice only while the notice
+  is still its own string, so whatever the user did meanwhile wins. `c` re-runs
+  the same thing loudly, with the progress screen, which is why the key stays.
 
 ## F. Notes
 

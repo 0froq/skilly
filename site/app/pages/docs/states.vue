@@ -5,7 +5,7 @@ const slots = [
   ['cursor', 'exactly one row', 'left bar, terminal green'],
   ['marked', 'on or off', 'left bar, dim'],
   ['section', 'row sits in the open directory', 'left bar, dim'],
-  ['update', 'current / outdated / not checked', '↑ after the name'],
+  ['update', 'current / outdated / not checked', '↑ in the left gutter'],
   ['health', 'not installed / dirty / unknown / fine', 'name colour'],
   ['git', '?? / !! / A / M / MM / D / clean', 'detail pane'],
   ['agents', 'which agents link here', 'detail pane'],
@@ -102,7 +102,8 @@ const slots = [
       <p>
         A wins while the list is a triage screen: you open it to find what is wrong, not to admire what
         is fine. B becomes right if skilly starts refusing work because of git state. C only makes sense
-        if checking upstream becomes the main thing you do here.
+        if checking upstream becomes the main thing you do here. It runs once on entry anyway, in the
+        background, so the arrows are already there.
       </p>
     </article>
   </div>
