@@ -8,6 +8,7 @@ import {
   gitCodeLabel,
   gitTrackedNote,
   healthColor,
+  layoutWorthShowing,
   removeConfirmation,
   removeConfirmationLines,
   updateDetail,
@@ -126,4 +127,19 @@ test('the coverage checklist summarises mixed states', () => {
   assert.equal(agentStateLabel(['link', 'link']), 'link');
   assert.equal(agentStateLabel(['link', 'copy']), 'mixed (link 1, copy 1)');
   assert.equal(agentStateLabel([]), 'missing');
+});
+
+test('the layout row only shows when the path is unusual', () => {
+  const dir = { kind: 'directory' as const, target: null, canonical: true };
+  const copy = { kind: 'directory' as const, target: null, canonical: false };
+  const link = { kind: 'symlink' as const, target: '../../node_modules/x/skills/x', canonical: true };
+  const gone = { kind: 'missing' as const, target: null, canonical: false };
+
+  assert.equal(layoutWorthShowing(row({ name: 'a', scope: 'project', declaredBy: 'package', layout: link })), false);
+  assert.equal(layoutWorthShowing(row({ name: 'a', scope: 'project', declaredBy: 'lock', layout: dir })), false);
+  assert.equal(layoutWorthShowing(row({ name: 'a', scope: 'project', layout: dir })), false);
+  assert.equal(layoutWorthShowing(row({ name: 'a', scope: 'project', layout: gone })), false);
+  assert.equal(layoutWorthShowing(row({ name: 'a', scope: 'project', layout: copy })), true);
+  assert.equal(layoutWorthShowing(row({ name: 'a', scope: 'project', declaredBy: 'lock', layout: link })), true);
+  assert.equal(layoutWorthShowing(row({ name: 'a', scope: 'project', layout: link })), true);
 });

@@ -28,6 +28,7 @@ import {
   gitCodeLabel,
   gitTrackedNote,
   healthColor,
+  layoutWorthShowing,
   promoteKey,
   removeConfirmationLines,
   updateDetail,
@@ -626,18 +627,25 @@ function SkillLine(props: {
 }
 
 function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns: number; scrollKeys: boolean }) {
-  const hint = layoutHint(props.skill.layout);
+  const showLayout = layoutWorthShowing(props.skill);
+  const hint = showLayout ? layoutHint(props.skill.layout) : null;
   const trackedNote = gitTrackedNote(props.skill);
   const valueWidth = Math.max(8, props.columns - 10);
   const fields: Array<[string, string]> = [
     ['path', props.skill.path ? shortenPath(props.skill.path) : '—'],
-    ['layout', layoutLabel(props.skill.layout, { linkPath: props.skill.path, projectPath: props.skill.projectPath })],
     ['source', props.skill.source ?? '—'],
     ['declared', declaredDetail(props.skill)],
     ['git', gitCodeLabel(props.skill)],
     ['agents', props.skill.agents.length > 0 ? props.skill.agents.join(', ') : '—'],
     ['update', updateDetail(props.skill, props.model.updates[props.skill.id])],
   ];
+  if (showLayout) {
+    const label = layoutLabel(props.skill.layout, {
+      linkPath: props.skill.path,
+      projectPath: props.skill.projectPath,
+    });
+    fields.splice(1, 0, ['layout', label]);
+  }
   const [body, setBody] = useState<string | null>(null);
   const [readState, setReadState] = useState<'loading' | 'missing' | 'ready'>('loading');
   const [offset, setOffset] = useState(0);
