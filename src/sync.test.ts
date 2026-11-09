@@ -136,3 +136,30 @@ test('a failed install names the subcommand it ran', async () => {
   });
   assert.deepEqual(lockOutcome, { error: 'experimental_install failed: boom' });
 });
+
+test('a project that asks for recursion passes -r to experimental_sync', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-recursive-'));
+  await writeShippingPackage(dir);
+  await writeFile(join(dir, 'skills-npm.config.ts'), 'export default defineConfig({ recursive: true })\n');
+
+  assert.deepEqual(await syncCommands(dir, false), [['experimental_sync', '--json', '-y', '-r']]);
+});
+
+test('recursion can be the only reason a project has anything to sync', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-workspace-'));
+  const dep = join(dir, 'node_modules', 'child-skill');
+  await mkdir(join(dep, 'skills', 'nested'), { recursive: true });
+  await writeFile(join(dep, 'package.json'), JSON.stringify({ name: 'child-skill', version: '1.0.0' }));
+  await writeFile(join(dep, 'skills', 'nested', 'SKILL.md'), '---\nname: nested\n---\n');
+  await mkdir(join(dir, 'packages', 'app'), { recursive: true });
+  await writeFile(
+    join(dir, 'packages', 'app', 'package.json'),
+    JSON.stringify({ dependencies: { 'child-skill': '1.0.0' } }),
+  );
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ workspaces: ['packages/*'] }));
+  await writeFile(join(dir, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
+
+  assert.deepEqual(await syncCommands(dir, false), [], 'no config, no recursion');
+  await writeFile(join(dir, 'skills-npm.config.ts'), 'export default defineConfig({ recursive: true })\n');
+  assert.deepEqual(await syncCommands(dir, false), [['experimental_sync', '--json', '-y', '-r']]);
+});

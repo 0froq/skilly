@@ -7,6 +7,7 @@ import {
   declaredPackages,
   findInstalledPackage,
   readDeclaredPackageSkills,
+  readSkillsNpmRecursive,
   skillKey,
 } from './packages.js';
 
@@ -102,5 +103,74 @@ test('a dependency that ships no skill declares nothing', async () => {
 
 test('no package.json declares nothing', async () => {
   const root = await mkdtemp(join(tmpdir(), 'skilly-packages-'));
+  assert.deepEqual(await readDeclaredPackageSkills(root), []);
+});
+
+/**
+ * A repo whose only skill ships from a child workspace package's dependency, so
+ * none of it shows up without recursion.
+ */
+async function workspaceRepo(
+  root: string,
+  workspaces: 'package.json' | 'pnpm-inline' | 'pnpm-block' | null,
+  config: string | null,
+): Promise<void> {
+  const dep = await packageAt(root, 'child-skill', { name: 'child-skill', version: '1.0.0' });
+  await write(join(dep, 'skills', 'nested', 'SKILL.md'), '---\nname: nested\n---\n');
+  await write(
+    join(root, 'packages', 'app', 'package.json'),
+    JSON.stringify({ dependencies: { 'child-skill': '1.0.0' } }),
+  );
+  const rootPkg: Record<string, unknown> = { name: 'root', private: true };
+  if (workspaces === 'package.json') rootPkg.workspaces = ['packages/*'];
+  await write(join(root, 'package.json'), JSON.stringify(rootPkg));
+  if (workspaces === 'pnpm-inline') {
+    await write(join(root, 'pnpm-workspace.yaml'), "packages: ['.', 'packages/*']\n");
+  }
+  if (workspaces === 'pnpm-block') {
+    await write(join(root, 'pnpm-workspace.yaml'), "packages:\n  - '.'\n  - 'packages/*'\n");
+  }
+  if (config !== null) await write(join(root, 'skills-npm.config.ts'), config);
+}
+
+const RECURSIVE = 'export default defineConfig({ recursive: true })\n';
+
+test('workspace packages count only when skills-npm asks for recursion', async () => {
+  const off = await mkdtemp(join(tmpdir(), 'skilly-packages-'));
+  await workspaceRepo(off, 'pnpm-block', null);
+  assert.deepEqual(await readDeclaredPackageSkills(off), []);
+  assert.equal(await readSkillsNpmRecursive(off), false);
+
+  const on = await mkdtemp(join(tmpdir(), 'skilly-packages-'));
+  await workspaceRepo(on, 'pnpm-block', RECURSIVE);
+  assert.equal(await readSkillsNpmRecursive(on), true);
+  assert.deepEqual(
+    (await readDeclaredPackageSkills(on)).map((skill) => skill.name),
+    ['nested'],
+  );
+});
+
+test('recursion reads package.json workspaces and inline pnpm lists too', async () => {
+  for (const workspaces of ['package.json', 'pnpm-inline'] as const) {
+    const root = await mkdtemp(join(tmpdir(), 'skilly-packages-'));
+    await workspaceRepo(root, workspaces, RECURSIVE);
+    assert.deepEqual(
+      (await readDeclaredPackageSkills(root)).map((skill) => skill.name),
+      ['nested'],
+      workspaces,
+    );
+  }
+});
+
+test('a commented-out recursive flag does not turn recursion on', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'skilly-packages-'));
+  await workspaceRepo(root, 'pnpm-block', '// recursive: true\nexport default defineConfig({})\n');
+  assert.equal(await readSkillsNpmRecursive(root), false);
+  assert.deepEqual(await readDeclaredPackageSkills(root), []);
+});
+
+test('recursion with no workspace file still reads only the root', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'skilly-packages-'));
+  await workspaceRepo(root, null, RECURSIVE);
   assert.deepEqual(await readDeclaredPackageSkills(root), []);
 });

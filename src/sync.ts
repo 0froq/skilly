@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildListArgs } from './commands.js';
 import { skillsFromListResult } from './load.js';
-import { projectDeclaresSkills } from './packages.js';
+import { projectDeclaresSkills, readSkillsNpmRecursive } from './packages.js';
 import type { ScopeTarget } from './commands.js';
 import { formatCommandLine, runSkills, type SkillsResult } from './skills-cli.js';
 import type { SkillRow } from './model.js';
@@ -39,7 +39,13 @@ export async function syncCommands(cwd: string, global: boolean): Promise<string
   if (global) return [['experimental_install', '--json', '-y', '-g']];
   const commands: string[][] = [];
   if ((await lockEntryCount(cwd)) > 0) commands.push(['experimental_install', '--json', '-y', '-p']);
-  if (await projectDeclaresSkills(cwd)) commands.push(['experimental_sync', '--json', '-y']);
+  if (await projectDeclaresSkills(cwd)) {
+    const args = ['experimental_sync', '--json', '-y'];
+    // Upstream only scans workspace packages when asked; the config is where
+    // the project already says so, so skilly follows it instead of guessing.
+    if (await readSkillsNpmRecursive(cwd)) args.push('-r');
+    commands.push(args);
+  }
   return commands;
 }
 
