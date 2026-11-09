@@ -1,7 +1,28 @@
-import type { LayoutInfo } from './layout.js';
+import type { AgentEntryKind, LayoutInfo } from './layout.js';
+import type { WorkspaceState } from './gitstate.js';
 import type { SkillStatus } from './parse.js';
+import type { ConsistencyPlan } from './consistency.js';
+import { groupSkills, type SkillListEntry } from './groups.js';
 
 export type { SkillStatus };
+
+/** What installs a skill. Absent means there is no install information at all (A1). */
+export type DeclaredBy = 'package' | 'lock';
+
+/**
+ * Which declaration covers a row, read fresh on every refresh (C10).
+ * A dependency that ships a skills directory wins over the lock, because the
+ * lock entry only repeats what the dependency tree already pins.
+ */
+export function classifyDeclaredBy(options: {
+  name: string;
+  sourceType: string | null;
+  lockNames: ReadonlySet<string> | null;
+}): DeclaredBy | undefined {
+  if (options.sourceType === 'node_modules') return 'package';
+  if (options.lockNames?.has(options.name)) return 'lock';
+  return undefined;
+}
 
 export interface SkillRow {
   id: string;
@@ -16,6 +37,20 @@ export interface SkillRow {
   status: SkillStatus;
   layout: LayoutInfo;
   blurb: string | null;
+  /** What declares the install: a package dependency or the lock. Absent means none. */
+  declaredBy?: DeclaredBy;
+  /**
+   * Where the scope's skills-lock.json lives, for the section header (E2).
+   * Absent means the project has no lock; global rows always omit it.
+   */
+  lockState?: 'committed' | 'working';
+  /**
+   * The project's `skills-lock.json` exists in HEAD, so an update would rewrite
+   * a pin someone committed. Global rows read a lock outside every repo (A1b).
+   */
+  lockInHead: boolean;
+  /** How the path sits in the worktree. Global scope is always `unknown`. */
+  workspace: WorkspaceState;
 }
 
 export type UpdateState = 'outdated' | 'current';
@@ -29,11 +64,49 @@ export type Phase =
   | { type: 'browse' }
   | { type: 'filter'; before: string }
   | { type: 'confirm-remove' }
+  | { type: 'confirm-purge' }
+  | { type: 'confirm-sync' }
   | { type: 'help' }
   | { type: 'log' }
   | { type: 'busy' }
   | { type: 'config'; index: number; draft: string | null }
-  | { type: 'add'; step: AddStep; source: string; skill: string; agents: string; scopeIndex: number };
+  | { type: 'add'; step: AddStep; source: string; skill: string; agents: string; scopeIndex: number }
+  | { type: 'check' }
+  | { type: 'consistency'; view: ConsistencyView }
+  | { type: 'conflict'; view: ConsistencyView; index: number; diff: ConflictDiff | null; error: string | null }
+  | { type: 'coverage'; view: CoverageView };
+
+export type ConflictChoice = 'upstream' | 'local' | 'skip';
+
+/** The one consistency plan page: promotes, conflicts and the user's dry-run choices (G12). */
+export interface ConsistencyView {
+  plan: ConsistencyPlan;
+  scopeLabel: string;
+  /** Promote keys the user left ticked. */
+  include: string[];
+  /** Conflict key to chosen side; absent means skip. */
+  choices: Record<string, ConflictChoice>;
+  index: number;
+}
+
+export interface ConflictDiff {
+  leftLabel: string;
+  rightLabel: string;
+  rows: Array<{ left: string; right: string }>;
+}
+
+/** One agent row in the coverage checklist, with its state per selected skill (G16). */
+export interface CoverageAgentState {
+  agent: string;
+  states: AgentEntryKind[];
+}
+
+export interface CoverageView {
+  skills: SkillRow[];
+  agents: CoverageAgentState[];
+  desired: string[];
+  index: number;
+}
 
 export interface ScanProgress {
   label: string;
@@ -41,6 +114,18 @@ export interface ScanProgress {
   total: number;
   current: string;
   found: number;
+}
+
+export interface CheckScope {
+  label: string;
+  state: 'pending' | 'running' | 'done' | 'failed';
+  outdated: string[];
+  note: string | null;
+}
+
+export interface CheckState {
+  index: number;
+  scopes: CheckScope[];
 }
 
 export interface AppModel {
@@ -57,6 +142,12 @@ export interface AppModel {
   logText: string;
   updates: Record<string, UpdateState>;
   scan: ScanProgress | null;
+  /** Untracked leftover directories awaiting purge confirmations (queue). */
+  leftover: SkillRow[];
+  /** Ids of skills marked for batch remove. */
+  marked: string[];
+  /** Live progress while `npx skills check` walks the scope targets. */
+  check: CheckState | null;
 }
 
 export interface RefreshResult {
@@ -88,11 +179,24 @@ export function initialModel(configPath: string): AppModel {
     logText: '',
     updates: {},
     scan: { label: 'Finding projects', completed: 0, total: 0, current: '', found: 0 },
+    leftover: [],
+    marked: [],
+    check: null,
   };
 }
 
+/**
+ * Update needs an upstream, and it never rewrites a lock committed in HEAD:
+ * a project row with a HEAD lock gets no update entry (A1, A3).
+ */
+export function updateBlocker(skill: SkillRow): 'no-source' | 'lock-in-head' | null {
+  if (!skill.source) return 'no-source';
+  if (skill.scope !== 'global' && skill.lockInHead) return 'lock-in-head';
+  return null;
+}
+
 export function isUpdatable(skill: SkillRow): boolean {
-  return skill.status === 'tracked' || skill.status === 'modified' || skill.status === 'missing';
+  return updateBlocker(skill) === null;
 }
 
 export function scopeKey(scope: ScopeFilter): string {
@@ -136,11 +240,38 @@ export function visibleSkills(model: Pick<AppModel, 'skills' | 'scope' | 'query'
 }
 
 export function selectedSkill(model: Pick<AppModel, 'skills' | 'scope' | 'query' | 'selected'>): SkillRow | null {
-  return visibleSkills(model)[model.selected] ?? null;
+  return selectedSkills(model)[0] ?? null;
+}
+
+/** Every skill the cursor points at: one row, or a whole section header. */
+export function selectedSkills(model: Pick<AppModel, 'skills' | 'scope' | 'query' | 'selected'>): SkillRow[] {
+  const entries = listEntries(model);
+  const entry = entries[model.selected];
+  if (!entry) return [];
+  if (entry.kind === 'skill') return [entry.skill];
+  const group: SkillRow[] = [];
+  for (let index = model.selected + 1; index < entries.length; index += 1) {
+    const next = entries[index]!;
+    if (next.kind === 'header') break;
+    group.push(next.skill);
+  }
+  return group;
+}
+
+/** Rows the list shows, headers included, in cursor order. */
+export function listEntries(model: Pick<AppModel, 'skills' | 'scope' | 'query'>): SkillListEntry[] {
+  return groupSkills(visibleSkills(model));
+}
+
+/** The cursor target, which may be a section header rather than a skill. */
+export function selectedEntry(
+  model: Pick<AppModel, 'skills' | 'scope' | 'query' | 'selected'>,
+): SkillListEntry | null {
+  return listEntries(model)[model.selected] ?? null;
 }
 
 export function clampSelection(model: AppModel): AppModel {
-  const count = visibleSkills(model).length;
+  const count = listEntries(model).length;
   if (count === 0) return { ...model, selected: 0 };
   return { ...model, selected: Math.max(0, Math.min(model.selected, count - 1)) };
 }
@@ -208,6 +339,9 @@ export function withRefresh(model: AppModel, data: RefreshResult): AppModel {
     scope,
     updates: {},
     scan: null,
+    leftover: [],
+    marked: [],
+    check: null,
     logText: data.log || model.logText,
     notice: refreshNotice(data),
   };
@@ -232,16 +366,18 @@ function refreshNotice(data: RefreshResult): string {
 export function applyCheck(
   skills: readonly SkillRow[],
   updates: Record<string, UpdateState>,
-  target: { global: boolean; projectPath: string | null },
+  target: { global: boolean; projectPath: string | null; names?: string[] },
   outdated: readonly string[],
 ): Record<string, UpdateState> {
   const next = { ...updates };
   const outdatedNames = new Set(outdated);
+  const only = target.names && target.names.length > 0 ? new Set(target.names) : null;
   for (const skill of skills) {
     const inScope = target.global
       ? skill.scope === 'global'
       : skill.scope === 'project' && skill.projectPath === target.projectPath;
     if (!inScope || !isUpdatable(skill)) continue;
+    if (only && !only.has(skill.name)) continue;
     next[skill.id] = outdatedNames.has(skill.name) ? 'outdated' : 'current';
   }
   return next;
