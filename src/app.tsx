@@ -4,14 +4,31 @@ import { useApp, useInput, useStdout, Text } from 'ink';
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { buildAddArgs, buildCheckArgs, buildUpdateArgs } from './commands.js';
 import { writeConfig } from './config.js';
-import { refreshAll } from './load.js';
-import { performRemoval, withRemoval } from './removal.js';
-import { applyCheck, initialModel, withRefresh, type AppModel } from './model.js';
+import { planConsistency, type ConsistencyPlan } from './consistency.js';
+import { applyConsistency, readConflictDiff } from './consistency-apply.js';
+import { planCoverage } from './coverage.js';
+import { applyCoveragePlan } from './coverage-apply.js';
+import { agentSkillDirs, scanAgentEntries, type AgentEntryKind } from './layout.js';
+import { listScopeSkills, refreshAll } from './load.js';
+import { performBatchRemoval, purgeSkillDirectory, replaceScopeSkills, withRemoval } from './removal.js';
+import { performSync } from './sync.js';
+import {
+  applyCheck,
+  initialModel,
+  selectedSkills,
+  withRefresh,
+  type AppModel,
+  type CheckScope,
+  type ConsistencyView,
+  type CoverageView,
+  type SkillRow,
+} from './model.js';
 import { parseCheckOutput } from './parse.js';
 import { blankKey, reduceKey, type Effect, type KeyInfo, type KeyPress } from './reduce.js';
 import { formatCommandLine, runSkills } from './skills-cli.js';
 import { checkTargets, projectCwd, updateAllTargets } from './targets.js';
-import { appendLog, firstLine, stripNpmNoise } from './text.js';
+import { appendLog, firstLine, shortenPath, stripNpmNoise } from './text.js';
+import { promoteKey } from './views.js';
 import { Screen } from './ui.js';
 
 export function App(props: { configPath: string; version: string }) {
@@ -102,14 +119,38 @@ function Shell(props: { configPath: string; version: string }) {
         case 'update-one':
           await runUpdates(snapshot, [{ global: effect.skill.scope === 'global', projectPath: effect.skill.projectPath, names: [effect.skill.name] }], 'Updated');
           return;
+        case 'update-many':
+          await runUpdates(snapshot, effect.targets, 'Updated');
+          return;
         case 'update-all':
           await runUpdates(snapshot, updateAllTargets(snapshot), 'Updated');
           return;
         case 'remove':
           await runRemove(effect, snapshot);
           return;
+        case 'purge':
+          await runPurge(effect, snapshot);
+          return;
+        case 'sync':
+          await runSync(effect, snapshot);
+          return;
         case 'add':
           await runAdd(effect);
+          return;
+        case 'consistency-plan':
+          await openConsistencyPlan(snapshot);
+          return;
+        case 'conflict-open':
+          await openConflict(effect.view, effect.index);
+          return;
+        case 'consistency-apply':
+          await runConsistency(effect.view);
+          return;
+        case 'coverage-open':
+          await openCoverage(snapshot);
+          return;
+        case 'coverage-apply':
+          await runCoverage(effect.view);
           return;
         case 'save-config': {
           await writeConfig(props.configPath, effect.globs);
@@ -146,11 +187,30 @@ function Shell(props: { configPath: string; version: string }) {
       return;
     }
     const { job, signal } = begin();
-    setModel((current) => ({ ...current, phase: { type: 'busy' }, notice: 'Checking…', logText: '' }));
+    const label = (target: (typeof targets)[number]): string =>
+      target.global ? 'global' : shortenPath(target.projectPath ?? '');
+    const scopes: CheckScope[] = targets.map((target) => ({
+      label: label(target),
+      state: 'pending',
+      outdated: [],
+      note: null,
+    }));
+    setModel((current) => ({
+      ...current,
+      phase: { type: 'busy' },
+      notice: 'Checking…',
+      logText: '',
+      check: { index: 0, scopes },
+    }));
     let updates = { ...snapshot.updates };
     const problems: string[] = [];
-    for (const target of targets) {
+    for (const [i, target] of targets.entries()) {
       if (!alive(job)) return;
+      setModel((current) => {
+        if (!current.check) return current;
+        const next = current.check.scopes.map((scope, at) => (at === i ? { ...scope, state: 'running' as const } : scope));
+        return { ...current, check: { index: i, scopes: next } };
+      });
       const args = buildCheckArgs(target);
       const cwd = projectCwd(target, homedir());
       const header = `\n$ ${formatCommandLine(args, cwd)}\n`;
@@ -159,25 +219,50 @@ function Shell(props: { configPath: string; version: string }) {
         cwd,
         signal,
         timeoutMs: 180_000,
-        onChunk: (chunk) => noteChunk(job, chunk),
+        onChunk: (chunk) => {
+          noteChunk(job, chunk);
+          for (const name of parseCheckOutput(chunk).outdated) {
+            setModel((current) => {
+              if (!current.check) return current;
+              const scope = current.check.scopes[i];
+              if (!scope || scope.outdated.includes(name)) return current;
+              const next = [...current.check.scopes];
+              next[i] = { ...scope, outdated: [...scope.outdated, name] };
+              return { ...current, check: { index: i, scopes: next } };
+            });
+          }
+        },
       });
       if (!alive(job) || result.aborted) return;
+      let state: CheckScope['state'] = 'done';
+      let note: string | null = null;
       if (result.timedOut || (result.code !== 0 && result.code !== 1)) {
-        problems.push(firstLine(result.stderr) || `${cwd}: check failed`);
-        continue;
+        const message = firstLine(result.stderr) || `${cwd}: check failed`;
+        problems.push(message);
+        state = 'failed';
+        note = message;
       }
       const parsed = parseCheckOutput(result.stdout);
       updates = applyCheck(snapshot.skills, updates, target, parsed.outdated);
+      setModel((current) => {
+        if (!current.check) return current;
+        const scope = current.check.scopes[i];
+        if (!scope) return current;
+        const next = [...current.check.scopes];
+        const outdated = scope.outdated.length > 0 ? scope.outdated : parsed.outdated;
+        next[i] = { ...scope, state, outdated, note };
+        return { ...current, check: { index: i + 1, scopes: next } };
+      });
     }
     if (!alive(job)) return;
     const outdated = Object.values(updates).filter((state) => state === 'outdated').length;
     const notice =
       problems[0] ?? (outdated > 0 ? `${outdated} update${outdated === 1 ? '' : 's'} available` : 'Up to date');
-    setModel((current) => ({ ...current, phase: { type: 'browse' }, updates, notice }));
+    setModel((current) => ({ ...current, phase: { type: 'check' }, updates, notice }));
   };
 
   const runUpdates = async (
-    snapshot: AppModel,
+    _snapshot: AppModel,
     targets: ReturnType<typeof updateAllTargets>,
     okNotice: string,
   ): Promise<void> => {
@@ -203,10 +288,35 @@ function Shell(props: { configPath: string; version: string }) {
       if (!alive(job) || result.aborted) return;
       if (result.timedOut || result.code !== 0) {
         problems.push(firstLine(result.stderr || result.stdout) || `${cwd}: update failed`);
+        continue;
       }
+      const listed = await listScopeSkills({
+        global: target.global,
+        cwd,
+        signal,
+      });
+      if (!alive(job) || listed.error) continue;
+      const scope = { global: target.global, projectPath: target.global ? null : cwd };
+      const fresh = listed.skills;
+      setModel((current) => {
+        const updates = { ...current.updates };
+        for (const row of fresh) {
+          if (!target.names || target.names.includes(row.name)) updates[row.id] = 'current';
+        }
+        return {
+          ...current,
+          skills: replaceScopeSkills(current.skills, scope, fresh),
+          updates,
+        };
+      });
     }
     if (!alive(job)) return;
-    await finishRefresh(job, signal, problems[0] ?? okNotice);
+    setModel((current) => ({
+      ...current,
+      phase: { type: 'browse' },
+      scan: null,
+      notice: problems[0] ?? okNotice,
+    }));
   };
 
   const runRemove = async (effect: Extract<Effect, { type: 'remove' }>, snapshot: AppModel): Promise<void> => {
@@ -215,17 +325,241 @@ function Shell(props: { configPath: string; version: string }) {
       ...current,
       phase: { type: 'busy' },
       scan: null,
-      notice: `Removing ${effect.skill.name}…`,
+      notice: `Removing ${effect.skills.length} skill${effect.skills.length === 1 ? '' : 's'}…`,
       logText: '',
     }));
-    const outcome = await performRemoval({
-      skill: effect.skill,
+    const outcome = await performBatchRemoval({
+      skills: effect.skills,
+      all: snapshot.skills,
+      home: homedir(),
+      signal,
+    });
+    if (!alive(job)) return;
+    setModel((current) => withRemoval(current, outcome));
+  };
+
+  const runPurge = async (effect: Extract<Effect, { type: 'purge' }>, _snapshot: AppModel): Promise<void> => {
+    const { job, signal } = begin();
+    setModel((current) => ({
+      ...current,
+      phase: { type: 'busy' },
+      scan: null,
+      leftover: current.leftover.slice(1),
+      notice: `Purging ${effect.skill.name}…`,
+      logText: '',
+    }));
+    const purged = await purgeSkillDirectory(effect.skill, homedir());
+    if (!alive(job)) return;
+    if (!purged.ok) {
+      setModel((current) => ({
+        ...current,
+        phase: { type: 'browse' },
+        notice: `Purge failed: ${purged.reason}`,
+        logText: `purge ${effect.skill.path ?? effect.skill.name}: ${purged.reason}`,
+      }));
+      return;
+    }
+    const result = await listScopeSkills({
+      global: effect.skill.scope === 'global',
+      cwd: effect.skill.scope === 'global' ? homedir() : (effect.skill.projectPath ?? homedir()),
+      signal,
+    });
+    if (!alive(job)) return;
+    setModel((current) => {
+      const scope = {
+        global: effect.skill.scope === 'global',
+        projectPath: effect.skill.scope === 'project' ? effect.skill.projectPath : null,
+      };
+      const skills = result.error ? current.skills.filter((row) => row.id !== effect.skill.id) : replaceScopeSkills(current.skills, scope, result.skills);
+      return withRemoval(current, {
+        skills,
+        notice: result.error ? `Purged ${effect.skill.name} (could not verify: ${result.error})` : `Purged ${effect.skill.name}`,
+        log: `rm -rf ${purged.path}${result.error ? `\nverify failed: ${result.error}` : '\nverified: gone'}`,
+        removed: true,
+        calls: [],
+        leftover: [],
+      });
+    });
+  };
+
+  const runSync = async (effect: Extract<Effect, { type: 'sync' }>, snapshot: AppModel): Promise<void> => {
+    const { job, signal } = begin();
+    setModel((current) => ({
+      ...current,
+      phase: { type: 'busy' },
+      scan: null,
+      notice: `Syncing ${effect.projectPath}…`,
+      logText: '',
+    }));
+    const outcome = await performSync({
+      target: { global: false, projectPath: effect.projectPath },
       skills: snapshot.skills,
       home: homedir(),
       signal,
     });
     if (!alive(job)) return;
-    setModel((current) => withRemoval(current, outcome.skills, outcome.notice, outcome.log));
+    if ('error' in outcome) {
+      setModel((current) => ({
+        ...current,
+        phase: { type: 'browse' },
+        notice: `Sync failed: ${outcome.error}`,
+      }));
+      return;
+    }
+    setModel((current) => {
+      const scope = { global: false, projectPath: effect.projectPath };
+      return withRemoval(current, {
+        skills: replaceScopeSkills(current.skills, scope, outcome.skills),
+        notice: outcome.notice,
+        log: outcome.log,
+        removed: true,
+        calls: [],
+        leftover: [],
+      });
+    });
+  };
+
+  const dirsFor = (skill: SkillRow) =>
+    agentSkillDirs({ scope: skill.scope, projectPath: skill.projectPath, home: homedir() });
+
+  const pickedSkills = (snapshot: AppModel): SkillRow[] =>
+    snapshot.marked.length > 0
+      ? snapshot.skills.filter((skill) => snapshot.marked.includes(skill.id))
+      : selectedSkills(snapshot);
+
+  const openConsistencyPlan = async (snapshot: AppModel): Promise<void> => {
+    const picked = pickedSkills(snapshot);
+    if (picked.length === 0) {
+      setModel((current) => ({ ...current, phase: { type: 'browse' }, notice: 'No skill selected for a consistency plan' }));
+      return;
+    }
+    const { job } = begin();
+    const home = homedir();
+    const groups = new Map<string, SkillRow[]>();
+    for (const skill of picked) {
+      const key = skill.scope === 'global' ? 'global' : `project\0${skill.projectPath ?? ''}`;
+      const group = groups.get(key);
+      if (group) group.push(skill);
+      else groups.set(key, [skill]);
+    }
+    const plan: ConsistencyPlan = { promotes: [], conflicts: [], dangling: [] };
+    for (const group of groups.values()) {
+      const first = group[0];
+      if (!first) continue;
+      const next = await planConsistency(group, dirsFor(first), { home });
+      plan.promotes.push(...next.promotes);
+      plan.conflicts.push(...next.conflicts);
+      plan.dangling.push(...next.dangling);
+    }
+    if (!alive(job)) return;
+    const scopeLabel =
+      picked.every((skill) => skill.scope === 'global')
+        ? 'global'
+        : groups.size === 1
+          ? shortenPath(picked[0]?.projectPath ?? '')
+          : `${groups.size} sections`;
+    if (plan.promotes.length === 0 && plan.conflicts.length === 0) {
+      setModel((current) => ({
+        ...current,
+        phase: { type: 'browse' },
+        notice:
+          plan.dangling.length > 0
+            ? `Consistency: ${plan.dangling.length} dangling link${plan.dangling.length === 1 ? '' : 's'}, nothing to change`
+            : 'Consistency: nothing to restore',
+      }));
+      return;
+    }
+    const view: ConsistencyView = {
+      plan,
+      scopeLabel,
+      include: plan.promotes.map((step) => promoteKey(step.skill, step.from)),
+      choices: {},
+      index: 0,
+    };
+    setModel((current) => ({ ...current, phase: { type: 'consistency', view }, notice: 'Consistency plan · dry run' }));
+  };
+
+  const openConflict = async (view: ConsistencyView, index: number): Promise<void> => {
+    const step = view.plan.conflicts[index];
+    if (!step) {
+      setModel((current) => ({ ...current, phase: { type: 'consistency', view }, notice: 'Conflict is gone — refresh' }));
+      return;
+    }
+    const { job } = begin();
+    try {
+      const diff = await readConflictDiff(step.agentPath, step.canonicalPath);
+      if (!alive(job)) return;
+      setModel((current) => ({ ...current, phase: { type: 'conflict', view, index, diff, error: null } }));
+    } catch (error) {
+      if (!alive(job)) return;
+      setModel((current) => ({
+        ...current,
+        phase: {
+          type: 'conflict',
+          view,
+          index,
+          diff: null,
+          error: error instanceof Error ? error.message : 'could not read the diff',
+        },
+      }));
+    }
+  };
+
+  const runConsistency = async (view: ConsistencyView): Promise<void> => {
+    const { job, signal } = begin();
+    setModel((current) => ({ ...current, phase: { type: 'busy' }, notice: 'Restoring consistency…', logText: '' }));
+    const outcome = await applyConsistency(view.plan, view);
+    if (!alive(job)) return;
+    setModel((current) => ({ ...current, logText: outcome.log }));
+    const suffix = outcome.errors.length > 0 ? ` — ${outcome.errors[0]}` : '';
+    await finishRefresh(job, signal, `${outcome.notice}${suffix}`);
+  };
+
+  const openCoverage = async (snapshot: AppModel): Promise<void> => {
+    const picked = pickedSkills(snapshot);
+    if (picked.length === 0) {
+      setModel((current) => ({ ...current, phase: { type: 'browse' }, notice: 'No skill selected for coverage' }));
+      return;
+    }
+    const { job } = begin();
+    const scanned = await Promise.all(
+      picked.map(async (skill) => ({
+        skill,
+        entries: await scanAgentEntries({ skillPath: skill.path, skillName: skill.name, dirs: dirsFor(skill) }),
+      })),
+    );
+    if (!alive(job)) return;
+    const order = scanned[0]?.entries.map((entry) => entry.agent) ?? [];
+    const agents = order.map((agent) => ({
+      agent,
+      states: scanned.map((item) => item.entries.find((entry) => entry.agent === agent)?.kind ?? ('missing' as AgentEntryKind)),
+    }));
+    const desired = agents
+      .filter((agent) => agent.states.some((state) => state === 'link' || state === 'copy'))
+      .map((agent) => agent.agent);
+    const view: CoverageView = { skills: picked, agents, desired, index: 0 };
+    setModel((current) => ({ ...current, phase: { type: 'coverage', view }, notice: 'Coverage checklist' }));
+  };
+
+  const runCoverage = async (view: CoverageView): Promise<void> => {
+    const { job, signal } = begin();
+    setModel((current) => ({ ...current, phase: { type: 'busy' }, notice: 'Applying coverage…', logText: '' }));
+    const home = homedir();
+    let created = 0;
+    let removed = 0;
+    const notes: string[] = [];
+    for (const skill of view.skills) {
+      const entries = await scanAgentEntries({ skillPath: skill.path, skillName: skill.name, dirs: dirsFor(skill) });
+      const plan = planCoverage(skill, entries, view.desired);
+      const result = await applyCoveragePlan({ skill, plan, home });
+      created += result.created.length;
+      removed += result.removed.length;
+      notes.push(...result.skipped, ...result.errors);
+    }
+    if (!alive(job)) return;
+    setModel((current) => ({ ...current, logText: notes.join('\n') }));
+    const summary = `Coverage: ${created} linked, ${removed} unlinked${notes.length > 0 ? ` — ${notes[0]}` : ''}`;
+    await finishRefresh(job, signal, summary);
   };
 
   const runAdd = async (effect: Extract<Effect, { type: 'add' }>): Promise<void> => {
