@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupSkills, listWindow, sectionLabel } from './groups.js';
+import { groupSkills, listWindow, sectionLabel, sectionSkills } from './groups.js';
 import { skillId, type SkillRow } from './model.js';
 
 function row(name: string, scope: 'global' | 'project', projectPath: string | null, status: SkillRow['status'] = 'tracked'): SkillRow {
@@ -66,11 +66,27 @@ test('the section header stays with the selected skill', () => {
   if (window[1]?.kind === 'skill') assert.equal(window[1].skill.name, 'beta');
 });
 
-test('the cursor can sit on a section header', () => {
+test('a focused section header is not pinned to the top', () => {
   const skills = [row('alpha', 'global', null), row('beta', 'project', '/work/app', 'missing')];
   const entries = groupSkills(skills);
   const window = listWindow(entries, 2, 2);
-  assert.equal(window[0]?.kind, 'header');
-  assert.equal(window[1]?.kind, 'skill');
-  if (window[1]?.kind === 'skill') assert.equal(window[1].skill.name, 'beta');
+  assert.equal(window[0]?.kind, 'skill');
+  assert.equal(window[1]?.kind, 'header');
+});
+
+test('a section header covers the skills below it', () => {
+  const skills = [
+    row('alpha', 'global', null),
+    row('beta', 'global', null),
+    row('gamma', 'project', '/work/app', 'missing'),
+  ];
+  const entries = groupSkills(skills);
+  assert.deepEqual([...sectionSkills(entries, 0)], [skillId('global', null, 'alpha'), skillId('global', null, 'beta')]);
+  assert.deepEqual([...sectionSkills(entries, 3)], [skillId('project', '/work/app', 'gamma')]);
+});
+
+test('a skill row carries no section', () => {
+  const skills = [row('alpha', 'global', null), row('beta', 'global', null)];
+  const entries = groupSkills(skills);
+  assert.equal(sectionSkills(entries, 1).size, 0);
 });

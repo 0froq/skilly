@@ -44,19 +44,26 @@ export function groupSkills(skills: readonly SkillRow[], home?: string): SkillLi
   return entries;
 }
 
+/** Skills under the header at `index`, so the list can show the section range. */
+export function sectionSkills(entries: readonly SkillListEntry[], index: number): Set<string> {
+  const ids = new Set<string>();
+  if (entries[index]?.kind !== 'header') return ids;
+  for (let next = index + 1; next < entries.length; next += 1) {
+    const row = entries[next]!;
+    if (row.kind !== 'skill') break;
+    ids.add(row.skill.id);
+  }
+  return ids;
+}
+
 export function listWindow(entries: readonly SkillListEntry[], index: number, height: number): SkillListEntry[] {
   if (height <= 0 || entries.length === 0) return [];
   const focus = Math.max(0, Math.min(index, entries.length - 1));
   const maxStart = Math.max(0, entries.length - height);
-  let start: number;
-  if (entries[focus]?.kind === 'header') {
-    start = Math.min(focus, maxStart);
-  } else {
-    // A section header never scrolls away from its first skill.
-    const anchor = entries[focus - 1]?.kind === 'header' ? focus - 1 : focus;
-    start = Math.max(0, Math.min(scrollStart(focus, entries.length, height), anchor, maxStart));
-    if (focus >= start + height) start = Math.max(0, focus - height + 1);
-  }
+  // A section header never scrolls away from its first skill.
+  const anchor = entries[focus - 1]?.kind === 'header' ? focus - 1 : focus;
+  let start = Math.max(0, Math.min(scrollStart(focus, entries.length, height), anchor, maxStart));
+  if (focus >= start + height) start = Math.max(0, focus - height + 1);
   return entries.slice(start, start + height);
 }
 
