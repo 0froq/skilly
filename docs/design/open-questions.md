@@ -289,12 +289,23 @@ recorded, `dropped` = decided against.
   from `lockGlyph()` and is a separate channel.
 - **E4 (settled).** The update check runs on entry, not on request. Once the
   first scan lands, the app starts `npx skills check` per scope in the
-  background (`runCheck(model, { quiet: true })`), keeps the browse screen,
-  writes `Checking updates…` into the notice line, and replaces it with the
-  result. The quiet run never sets `phase`, so it cannot steal the screen from a
+  background (`runCheck(model, { quiet: true })`), keeps the browse screen, and
+  writes `Checking updates… <answered>/<scopes>` into the notice line.
+  The quiet run never sets `phase`, so it cannot steal the screen from a
   filter or a confirmation, and it writes its final notice only while the notice
   is still its own string, so whatever the user did meanwhile wins. `c` re-runs
   the same thing loudly, with the progress screen, which is why the key stays.
+  - Facts land per scope, not at the end: each answered scope writes its
+    `updates` entries straight away, so the global rows get their arrows while
+    the project scopes are still running. Waiting for the whole sweep made a
+    20-project workspace look unchecked for two minutes.
+  - Scopes run four at a time (`mapPool`). They are independent, and sequential
+    `npx skills check` calls were the whole cost: the same sweep went from 142s
+    to 82s, first arrows unchanged at ~12s.
+  - A checkable row with no answer yet says `checking…` in the detail pane
+    (`CheckState.running`), so an empty result never reads as `not checked`. A
+    frozen row keeps saying `not checked · frozen: …`, because no check will
+    ever answer it.
 
 ## F. Notes
 
