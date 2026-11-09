@@ -267,22 +267,25 @@ recorded, `dropped` = decided against.
   groups by global and project.
 - **E2 (settled).** One channel per question, and the list carries only two of
   them.
-  - Section header carries the lock state: `ghfs ⚿ 3 skills` when
-    `skills-lock.json` is in HEAD, `ghfs ⚿̸ 3 skills` when it exists only in the
-    working tree, nothing when the project has no lock at all.
+  - Section header carries the lock state: `ghfs 🔒` when `skills-lock.json`
+    is in HEAD, `ghfs 🔓` when it exists only in the working tree, nothing when
+    the project has no lock at all. The mark is a separate field on the header
+    entry, so a long path clips itself and the lock survives.
   - Colour carries health only: red `status=missing`, yellow `workspace=dirty`,
     grey `status=unknown`, normal otherwise. Selection is a background plus a
     green left bar; `space` and the open section are a dim left bar.
   - No declaration glyph on the row. `declaredBy` is a fact the pane states in
     one line (`declared`), and the list keeps no column for it.
-  - Update state is a `↑` after the name, not a colour.
+  - Update state is a `↑` in the list's left gutter (column five, where the
+    dropped `P`/`L` glyphs used to sit), not a colour. A row keeps one empty
+    cell there when it is current, so names line up.
   - Git state never reaches the list. The detail pane shows one `git` line in
     git's own vocabulary: the porcelain code as `git status` prints it (`??`
     untracked, `!!` ignored, `A`, `M`, `MM`, `D`), `clean` when the path is
     committed and unchanged, `—` when git said nothing about it. No skilly word
     for any of it, and a read-only note when the path is committed.
 - **E3 (settled).** `statusMark()` and `declaredGlyph()` are both gone from
-  `groups.ts` / `views.ts` with their tests. The section mark (`⚿` / `⚿̸`) comes
+  `groups.ts` / `views.ts` with their tests. The section mark (`🔒` / `🔓`) comes
   from `lockGlyph()` and is a separate channel.
 
 ## F. Notes
