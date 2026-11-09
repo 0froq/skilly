@@ -146,3 +146,14 @@ export async function readDeclaredPackageSkills(projectPath: string): Promise<De
   }
   return found;
 }
+
+/**
+ * True when the project's packages declare skills, either by shipping them or
+ * through the `skills` field. That is what `experimental_sync` can install.
+ */
+export async function projectDeclaresSkills(projectPath: string): Promise<boolean> {
+  const pkg = await readPackageJson(projectPath);
+  if (!pkg) return false;
+  if (Array.isArray(pkg.skills) && pkg.skills.length > 0) return true;
+  return (await readDeclaredPackageSkills(projectPath)).length > 0;
+}

@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { SkillsResult } from './skills-cli.js';
-import { performSync } from './sync.js';
+import { performSync, syncCommands } from './sync.js';
 
 function result(stdout = ''): SkillsResult {
   return { code: 0, stdout, stderr: '', timedOut: false, aborted: false, command: 'skills' };
@@ -25,62 +24,39 @@ function listJson(projectPath: string): string {
   ]);
 }
 
-function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8' });
+async function writeLock(dir: string, skills: Record<string, unknown>): Promise<void> {
+  await writeFile(join(dir, 'skills-lock.json'), JSON.stringify({ version: 3, skills }));
 }
 
-test('sync refuses a project with no lock in HEAD', async () => {
+/** A dependency that ships one skill, the way `experimental_sync` finds them. */
+async function writeShippingPackage(dir: string): Promise<void> {
+  const pkg = join(dir, 'node_modules', 'demo-pkg');
+  await mkdir(join(pkg, 'skills', 'demo-skill'), { recursive: true });
+  await writeFile(join(pkg, 'package.json'), JSON.stringify({ name: 'demo-pkg', version: '1.2.3' }));
+  await writeFile(join(pkg, 'skills', 'demo-skill', 'SKILL.md'), '---\nname: demo-skill\n---\n');
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ dependencies: { 'demo-pkg': '1.2.3' } }));
+}
+
+test('sync refuses a project that declares nothing', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-none-'));
   const outcome = await performSync({
     target: { global: false, projectPath: dir },
     skills: [],
     home: dir,
   });
-  assert.deepEqual(outcome, { error: 'no skills-lock.json in HEAD — nothing to sync to' });
-});
-
-test('a skills-npm project runs experimental_sync and never touches git', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-npm-'));
-  await writeFile(join(dir, 'package.json'), JSON.stringify({ dependencies: { 'skills-npm': '1.0.0' } }));
-  const calls: string[][] = [];
-  const invoke = async (args: readonly string[]): Promise<SkillsResult> => {
-    calls.push([...args]);
-    return args[0] === 'experimental_sync' ? result('synced') : result(listJson(dir));
-  };
-
-  const outcome = await performSync({
-    target: { global: false, projectPath: dir },
-    skills: [],
-    home: dir,
-    invoke,
+  assert.deepEqual(outcome, {
+    error: 'nothing declares skills here: no skills-lock.json and no dependency ships one',
   });
-  assert.equal('error' in outcome, false);
-  assert.deepEqual(calls.map((args) => args[0]), ['experimental_sync', 'list']);
-  if (!('error' in outcome)) {
-    assert.equal(outcome.synced, true);
-    assert.doesNotMatch(outcome.log, /git restore/);
-  }
 });
 
-test('a plain project restores the lock then runs experimental_install', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-plain-'));
-  git(dir, ['init', '-q']);
-  git(dir, ['config', 'user.email', 'test@example.com']);
-  git(dir, ['config', 'user.name', 'test']);
-  await writeFile(join(dir, 'skills-lock.json'), JSON.stringify({ version: 3, skills: { demo: { source: 'o/r' } } }));
-  git(dir, ['add', '-A']);
-  git(dir, ['commit', '-qm', 'lock']);
-  const committed = await readFile(join(dir, 'skills-lock.json'), 'utf8');
-  await writeFile(
-    join(dir, 'skills-lock.json'),
-    JSON.stringify({ version: 3, skills: { demo: { source: 'o/r' }, extra: { source: 'o/r' } } }),
-  );
-  assert.match(git(dir, ['status', '--porcelain']), /^ M skills-lock\.json/m);
-
+test('a lock on disk is installed as it stands, with no git restore', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-lock-'));
+  const lock = JSON.stringify({ version: 3, skills: { demo: { source: 'o/r' } } });
+  await writeFile(join(dir, 'skills-lock.json'), lock);
   const calls: string[][] = [];
   const invoke = async (args: readonly string[]): Promise<SkillsResult> => {
     calls.push([...args]);
-    return result(listJson(dir));
+    return args[0] === 'list' ? result(listJson(dir)) : result('installed');
   };
 
   const outcome = await performSync({
@@ -91,13 +67,57 @@ test('a plain project restores the lock then runs experimental_install', async (
   });
   assert.equal('error' in outcome, false);
   assert.deepEqual(calls.map((args) => args[0]), ['experimental_install', 'list']);
-  if (!('error' in outcome)) assert.match(outcome.log, /git restore skills-lock\.json/);
-  assert.equal(await readFile(join(dir, 'skills-lock.json'), 'utf8'), committed);
+  if (!('error' in outcome)) {
+    assert.doesNotMatch(outcome.log, /git restore/);
+    assert.deepEqual(outcome.skills.map((skill) => skill.name), ['demo']);
+  }
+  assert.equal(await readFile(join(dir, 'skills-lock.json'), 'utf8'), lock, 'lock is left alone');
+});
+
+test('a project whose dependencies ship skills runs experimental_sync', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-npm-'));
+  await writeShippingPackage(dir);
+  const calls: string[][] = [];
+  const invoke = async (args: readonly string[]): Promise<SkillsResult> => {
+    calls.push([...args]);
+    return args[0] === 'list' ? result(listJson(dir)) : result('synced');
+  };
+
+  const outcome = await performSync({
+    target: { global: false, projectPath: dir },
+    skills: [],
+    home: dir,
+    invoke,
+  });
+  assert.equal('error' in outcome, false);
+  assert.deepEqual(calls.map((args) => args[0]), ['experimental_sync', 'list']);
+});
+
+test('a lock and shipped skills both get their command, install first', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-both-'));
+  await writeShippingPackage(dir);
+  await writeLock(dir, { demo: { source: 'o/r' } });
+
+  assert.deepEqual(
+    (await syncCommands(dir, false)).map((args) => args[0]),
+    ['experimental_install', 'experimental_sync'],
+  );
+});
+
+test('the global scope restores its own lock', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-global-'));
+  assert.deepEqual(await syncCommands(dir, true), [['experimental_install', '--json', '-y', '-g']]);
+});
+
+test('an empty lock declares nothing', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skilly-sync-empty-'));
+  await writeLock(dir, {});
+  assert.deepEqual(await syncCommands(dir, false), []);
 });
 
 test('a failed install names the subcommand it ran', async () => {
   const npm = await mkdtemp(join(tmpdir(), 'skilly-sync-fail-npm-'));
-  await writeFile(join(npm, 'package.json'), JSON.stringify({ dependencies: { 'skills-npm': '1.0.0' } }));
+  await writeShippingPackage(npm);
   const npmOutcome = await performSync({
     target: { global: false, projectPath: npm },
     skills: [],
@@ -106,18 +126,13 @@ test('a failed install names the subcommand it ran', async () => {
   });
   assert.deepEqual(npmOutcome, { error: 'experimental_sync failed: boom' });
 
-  const plain = await mkdtemp(join(tmpdir(), 'skilly-sync-fail-plain-'));
-  git(plain, ['init', '-q']);
-  git(plain, ['config', 'user.email', 'test@example.com']);
-  git(plain, ['config', 'user.name', 'test']);
-  await writeFile(join(plain, 'skills-lock.json'), JSON.stringify({ version: 3, skills: { demo: { source: 'o/r' } } }));
-  git(plain, ['add', '-A']);
-  git(plain, ['commit', '-qm', 'lock']);
-  const plainOutcome = await performSync({
-    target: { global: false, projectPath: plain },
+  const lock = await mkdtemp(join(tmpdir(), 'skilly-sync-fail-lock-'));
+  await writeLock(lock, { demo: { source: 'o/r' } });
+  const lockOutcome = await performSync({
+    target: { global: false, projectPath: lock },
     skills: [],
-    home: plain,
+    home: lock,
     invoke: async () => ({ ...result(), code: 1, stderr: 'boom' }),
   });
-  assert.deepEqual(plainOutcome, { error: 'experimental_install failed: boom' });
+  assert.deepEqual(lockOutcome, { error: 'experimental_install failed: boom' });
 });

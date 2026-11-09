@@ -229,26 +229,6 @@ export function uninstalledDeclarations(
   return missing;
 }
 
-const SKILLS_NPM_CONFIG = 'skills-npm.config.ts';
-const SKILLS_NPM_PKG = 'skills-npm';
-
-/** True when the project declares skills via skills-npm (manifest- or dependency-driven). */
-export async function isSkillsNpmProject(projectPath: string): Promise<boolean> {
-  try {
-    await stat(join(projectPath, SKILLS_NPM_CONFIG));
-    return true;
-  } catch { /* fall through */ }
-  try {
-    const pkg = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8')) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
-    return Boolean(pkg.dependencies?.[SKILLS_NPM_PKG] ?? pkg.devDependencies?.[SKILLS_NPM_PKG]);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The lock that declares a scope's skills: HEAD's lock for a project, since a
  * lock that exists only in the working tree declares nothing (B4), and the

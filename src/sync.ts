@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { buildListArgs } from './commands.js';
-import { isSkillsNpmProject, skillsFromListResult } from './load.js';
-import { readHeadLock } from './gitstate.js';
+import { skillsFromListResult } from './load.js';
+import { projectDeclaresSkills } from './packages.js';
 import type { ScopeTarget } from './commands.js';
 import { formatCommandLine, runSkills, type SkillsResult } from './skills-cli.js';
 import type { SkillRow } from './model.js';
@@ -13,11 +14,39 @@ export interface SyncOutcome {
   synced: boolean;
 }
 
+const LOCK_FILE = 'skills-lock.json';
+
+/** Entries in the project lock as it stands on disk, committed or not. */
+async function lockEntryCount(cwd: string): Promise<number> {
+  try {
+    const raw = JSON.parse(await readFile(join(cwd, LOCK_FILE), 'utf8')) as {
+      skills?: Record<string, unknown>;
+    };
+    return Object.keys(raw.skills ?? {}).length;
+  } catch {
+    return 0;
+  }
+}
+
 /**
- * Sync a project with its HEAD skills-lock.json:
- * 1. git restore skills-lock.json (drops local lock edits)
- * 2. npx skills experimental_install (reinstalls missing entries, prunes local-only ones)
- * 3. skills list --json to return the fresh scope rows
+ * The commands that make the disk match what a scope declares (C4).
+ * `experimental_install` restores the entries the lock pins and never removes
+ * anything; `experimental_sync` installs what dependencies ship and drops the
+ * sync-installed entries no dependency provides any more. A lock and a set of
+ * dependencies can both want work, so both commands can run.
+ */
+export async function syncCommands(cwd: string, global: boolean): Promise<string[][]> {
+  if (global) return [['experimental_install', '--json', '-y', '-g']];
+  const commands: string[][] = [];
+  if ((await lockEntryCount(cwd)) > 0) commands.push(['experimental_install', '--json', '-y', '-p']);
+  if (await projectDeclaresSkills(cwd)) commands.push(['experimental_sync', '--json', '-y']);
+  return commands;
+}
+
+/**
+ * Sync a scope with what it declares, then relist it:
+ * 1. the commands `syncCommands` picked, in order
+ * 2. skills list --json to return the fresh scope rows
  */
 export async function performSync(input: {
   target: ScopeTarget;
@@ -32,35 +61,26 @@ export async function performSync(input: {
   const cwd = target.global ? home : (target.projectPath ?? home);
   const scope = { global: target.global, cwd };
 
-  const skillsNpm = !target.global && (await isSkillsNpmProject(cwd));
-  const headLock = target.global ? null : await readHeadLock(cwd);
-  if (!target.global && !skillsNpm && headLock === null) {
-    return { error: 'no skills-lock.json in HEAD — nothing to sync to' };
+  const commands = await syncCommands(cwd, target.global);
+  if (commands.length === 0) {
+    return { error: 'nothing declares skills here: no skills-lock.json and no dependency ships one' };
   }
 
   const log: string[] = [];
-  if (!target.global && !skillsNpm) {
-    const restored = await gitRestoreLock(cwd, signal);
-    log.push(`$ git restore skills-lock.json  # cwd ${cwd}`);
-    if (restored !== null) log.push(restored);
-    if (restored && /fatal|error/i.test(restored)) {
-      return { error: `git restore failed: ${restored.split('\n')[0]}` };
+  for (const installArgs of commands) {
+    log.push(`$ ${formatCommandLine(installArgs, cwd)}`);
+    const installed = await invoke(installArgs, cwd, signal);
+    if (installed.aborted) return { error: 'aborted' };
+    if (installed.timedOut) return { error: 'install timed out' };
+    if (installed.code !== 0) {
+      const subcommand = installArgs[0] ?? 'skills';
+      return {
+        error: `${subcommand} failed: ${firstLine(installed.stderr) || `exit ${installed.code}`}`,
+      };
     }
+    const summary = firstLine(installed.stdout);
+    if (summary) log.push(summary);
   }
-
-  const installArgs = skillsNpm
-    ? ['experimental_sync', '--json', '-y']
-    : ['experimental_install', '--json', '-y', target.global ? '-g' : '-p'];
-  const subcommand = installArgs[0];
-  log.push(`$ ${formatCommandLine(installArgs, cwd)}`);
-  const installed = await invoke(installArgs, cwd, signal);
-  if (installed.aborted) return { error: 'aborted' };
-  if (installed.timedOut) return { error: 'install timed out' };
-  if (installed.code !== 0) {
-    return { error: `${subcommand} failed: ${firstLine(installed.stderr) || `exit ${installed.code}`}` };
-  }
-  const summary = firstLine(installed.stdout);
-  if (summary) log.push(summary);
 
   const listed = await invoke(buildListArgs(target.global), cwd, signal);
   const result = await skillsFromListResult(scope, listed);
@@ -71,17 +91,6 @@ export async function performSync(input: {
     log: log.join('\n'),
     synced: true,
   };
-}
-
-function gitRestoreLock(cwd: string, signal?: AbortSignal): Promise<string | null> {
-  return new Promise((resolve) => {
-    const child = spawn('git', ['restore', 'skills-lock.json'], { cwd, signal });
-    let out = '';
-    child.stdout.on('data', (chunk) => (out += chunk));
-    child.stderr.on('data', (chunk) => (out += chunk));
-    child.on('error', () => resolve('git failed to start'));
-    child.on('close', (code) => resolve(code === 0 ? null : out.trim() || `exit ${code}`));
-  });
 }
 
 function firstLine(text: string): string {

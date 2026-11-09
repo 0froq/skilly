@@ -794,7 +794,7 @@ function Footer(props: { model: AppModel; columns: number; selected: SkillRow | 
     text = `Delete leftover directory ${props.model.leftover[0].path}?${rest} This cannot be undone.  y purge · n keep`;
   }
   if (props.model.phase.type === 'confirm-sync' && props.selected?.projectPath) {
-    text = `Restore ${shortenPath(props.selected.projectPath)} skills to its HEAD lock? Local-only skills are kept.  y sync · n cancel`;
+    text = `Install the skills ${shortenPath(props.selected.projectPath)} declares? Its lock is used as it stands, plus whatever its dependencies ship.  y sync · n cancel`;
   }
   if (props.model.phase.type === 'browse' && props.model.marked.length > 0) {
     text = `${props.model.marked.length} marked — space unmark · d remove marked · esc clears marks`;
