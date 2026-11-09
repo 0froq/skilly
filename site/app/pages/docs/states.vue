@@ -76,7 +76,9 @@ const slots = [
         A red row can come from two places. The lock file lists a name that no longer has an install, or
         a dependency ships a skill under <code>skills/</code> that was never linked into an agent
         directory. Both read as the same problem, because the fix is the same: install what is
-        declared.
+        declared. Both scans start at the project root. A monorepo whose skills live in a workspace
+        package's dependencies is only covered when <code>skills-npm.config.ts</code> says
+        <code>recursive: true</code>, which is the same flag the CLI gets as <code>-r</code>.
 
       <h3>The open question</h3>
       <p>Three arrangements are on the table. Only one of them can use colour.</p>
