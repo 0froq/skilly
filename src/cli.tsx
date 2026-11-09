@@ -4,6 +4,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from 'ink';
 import { App } from './app.js';
+import { installDevReload } from './dev-reload.js';
+import type { AppModel } from './model.js';
 import { resolveConfigPath } from './config.js';
 import { planExclude, applyExclude, type ExcludePlan } from './exclude.js';
 import { readExcludePath } from './gitstate.js';
@@ -27,7 +29,7 @@ function printHelp(): void {
   console.log(`skilly — terminal UI for npx skills
 
 Usage:
-  skilly [--config <path>]
+  skilly [--config <path>] [--dev]
   skilly tree [--config <path>]
   skilly preflight [path...] [--fix] [--dry-run] [--json]
   skilly ignore [path...] [--dry-run | --write]
@@ -63,6 +65,10 @@ Backend:
   npx --yes skills
   Set SKILLY_SKILLS_BIN to a skills executable to skip npx.
   Installs use the default symlink mode. skilly never passes --copy.
+
+Dev mode:
+  --dev (or SKILLY_DEV=1) turns on shift+R: it re-imports every module under
+  src/ from disk and remounts the app on the current state, so nothing rescans.
 `);
 }
 
@@ -76,6 +82,7 @@ interface Args {
   strict: boolean;
   warn: boolean;
   json: boolean;
+  dev: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -89,6 +96,7 @@ function parseArgs(argv: string[]): Args {
     strict: false,
     warn: false,
     json: false,
+    dev: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
@@ -122,6 +130,10 @@ function parseArgs(argv: string[]): Args {
     }
     if (arg === '--warn') {
       parsed.warn = true;
+      continue;
+    }
+    if (arg === '--dev') {
+      parsed.dev = true;
       continue;
     }
     if (arg === '--config') {
@@ -253,11 +265,30 @@ if (!process.stdout.isTTY) {
   process.exit(1);
 }
 
-const instance = render(<App configPath={resolveConfigPath(args.config)} version={readVersion()} />, {
-  exitOnCtrlC: true,
-  alternateScreen: true,
-  patchConsole: false,
-});
+const dev = args.dev || process.env.SKILLY_DEV === '1';
+const configPath = resolveConfigPath(args.config);
+const version = readVersion();
+
+if (dev) installDevReload();
+
+/** Dev mode: bump the generation, then mount a fresh copy of the whole app. */
+async function reload(snapshot: AppModel): Promise<void> {
+  process.env.SKILLY_DEV_GEN = String(Date.now());
+  const fresh = (await import('./app.js')) as typeof import('./app.js');
+  const phase = snapshot.phase.type === 'busy' || snapshot.phase.type === 'loading' ? { type: 'browse' as const } : snapshot.phase;
+  instance.rerender(
+    <fresh.App configPath={configPath} version={version} dev onReload={reload} restore={{ ...snapshot, phase }} />,
+  );
+}
+
+const instance = render(
+  <App configPath={configPath} version={version} dev={dev} onReload={dev ? reload : undefined} />,
+  {
+    exitOnCtrlC: true,
+    alternateScreen: true,
+    patchConsole: false,
+  },
+);
 
 await instance.waitUntilExit();
 

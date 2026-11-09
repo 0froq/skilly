@@ -31,18 +31,33 @@ import { appendLog, firstLine, shortenPath, stripNpmNoise } from './text.js';
 import { promoteKey } from './views.js';
 import { Screen } from './ui.js';
 
-export function App(props: { configPath: string; version: string }) {
+/** `restore` mounts a snapshot instead of scanning again; dev reload uses it. */
+export function App(props: {
+  configPath: string;
+  version: string;
+  dev?: boolean;
+  onReload?: (snapshot: AppModel) => Promise<void>;
+  restore?: AppModel | null;
+}) {
   return (
     <ErrorBoundary>
-      <Shell configPath={props.configPath} version={props.version} />
+      <Shell {...props} />
     </ErrorBoundary>
   );
 }
 
-function Shell(props: { configPath: string; version: string }) {
+function Shell(props: {
+  configPath: string;
+  version: string;
+  dev?: boolean;
+  onReload?: (snapshot: AppModel) => Promise<void>;
+  restore?: AppModel | null;
+}) {
   const { exit } = useApp();
   const { stdout } = useStdout();
-  const [model, setModel] = useState<AppModel>(() => initialModel(props.configPath));
+  const [model, setModel] = useState<AppModel>(() =>
+    props.restore ? { ...props.restore, notice: 'UI reloaded · scan kept' } : initialModel(props.configPath),
+  );
   const [size, setSize] = useState(() => terminalSize(stdout));
   const modelRef = useRef(model);
   modelRef.current = model;
@@ -596,6 +611,7 @@ function Shell(props: { configPath: string; version: string }) {
   }, [stdout]);
 
   useEffect(() => {
+    if (props.restore) return;
     void refreshRef.current();
     return () => {
       jobRef.current += 1;
@@ -603,15 +619,34 @@ function Shell(props: { configPath: string; version: string }) {
     };
   }, []);
 
+  /** Dev mode: hand the snapshot to the loader, which mounts a fresh app. */
+  const reloadUi = (): void => {
+    const reload = props.onReload;
+    if (!reload) return;
+    reload(modelRef.current).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      setModel((current) => ({ ...current, notice: `UI reload failed: ${message}` }));
+    });
+  };
+
   useInput((input, key) => {
     const current = modelRef.current;
+    if (props.dev && key.shift && input.length === 1 && input.toLowerCase() === 'r' && !takesText(current)) {
+      reloadUi();
+      return;
+    }
     const result = reduceKey(current, toKey(input, key));
     modelRef.current = result.model;
     setModel(result.model);
     void effectRef.current(result.effect, result.model);
   });
 
-  return <Screen model={model} version={props.version} columns={size.columns} rows={size.rows} />;
+  return <Screen model={model} version={props.version} columns={size.columns} rows={size.rows} dev={props.dev} />;
+}
+
+/** Phases where a bare letter is text, so dev reload must not take it. */
+function takesText(model: AppModel): boolean {
+  return model.phase.type === 'filter' || model.phase.type === 'add' || model.phase.type === 'config';
 }
 
 function terminalSize(stream: NodeJS.WritableStream): { columns: number; rows: number } {
