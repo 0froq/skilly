@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -32,7 +32,7 @@ test('broad globs are refused', () => {
 });
 
 test('discover finds project roots and skips nested packages and node_modules', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'skilly-discover-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'skilly-discover-')));
   const repo = join(root, 'repo');
   await mkdir(join(repo, '.git'), { recursive: true });
   await writeFile(join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
