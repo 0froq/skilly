@@ -297,9 +297,12 @@ recorded, `dropped` = decided against.
   `groups.ts` / `views.ts` with their tests. The section mark (`🔒` / `🔓`) comes
   from `lockGlyph()` and is a separate channel.
 - **E4 (settled).** The update check runs on entry, not on request. Once the
-  first scan lands, the app starts `npx skills check` per scope in the
-  background (`runCheck(model)`), keeps the browse screen, and writes
-  `Checking updates… <answered>/<rows>` into the notice line.
+  first scan starts, so does the check: `refreshAll` reports the discovered
+  projects through `onProjects`, and `startCheck` walks those directories
+  beside the listing instead of after it. The check needs directories, and the
+  listing needs nothing from the check, so serialising them only delayed the
+  arrows. It keeps the browse screen and writes `Checking updates…
+  <answered>/<rows>` into the notice line.
   The run never sets `phase`, so it cannot steal the screen from a filter or a
   confirmation, and it writes its final notice only while the notice is still
   its own string, so whatever the user did meanwhile wins. `c` re-runs exactly
@@ -318,6 +321,13 @@ recorded, `dropped` = decided against.
     `Checking updates… 2/7` means two rows have an answer, five are still out.
     `applyCheck` closes a directory once, at the end, and answers whatever the
     stream did not name as `current`.
+  - An answer can arrive before the directory it belongs to has listed its
+    skills. `checkRef.answers` keeps the verdict per scope, `mergeScope` replays
+    it when the rows land (so a fast check means rows appear already settled
+    instead of spinning for a frame), and `withRefresh` keeps `check` and prunes
+    only the answers whose rows are gone (`pruneUpdates`) rather than dropping a
+    sweep that is still in the air. The closing notice counts what upstream
+    named, not what is on screen, for the same reason.
   - A sweep clears the answers it is about to ask again (`clearCheck`), so `c`
     puts the spinners back instead of leaving last run's arrows up while the
     question is already in the air. Every write to `updates` goes through
@@ -379,9 +389,10 @@ recorded, `dropped` = decided against.
   same spinner as the update gutter, and the empty list says `⠋ Scanning…`
   rather than `No skills`, so "nothing found yet" never reads as "nothing
   found". The footer line replaces the key hints only while the sweep runs, so
-  the list is never covered and never loses its place. `withRefresh` still
-  commits the final state once at the end: rows, projects, notes, log, and
-  `scan: null`.
+  the list is never covered and never loses its place. The check starts from
+  `onProjects`, so it runs beside the listing rather than after it. `withRefresh`
+  still commits the final state once at the end: rows, projects, notes, log,
+  and `scan: null`.
 
 ## F. Notes
 
