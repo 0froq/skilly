@@ -307,6 +307,23 @@ recorded, `dropped` = decided against.
     frozen row keeps saying `not checked · frozen: …`, because no check will
     ever answer it.
 
+- **E5 (settled).** Light terminals get their own pair, because the cursor row
+  is the only place the TUI paints a background: a dark band on a cream page
+  reads as a hole, and `ansi256(254)` text on it is the wrong ink anyway.
+  `src/termbg.ts` asks the terminal for its background at startup with an OSC 11
+  query (200 ms, then give up), falls back to `COLORFGBG`, and then to dark.
+  Dark keeps fzf's 236 on 254. Light is fzf's 251 on 237, and the dim left bar
+  moves from 236 to 245, since 251 on a cream page is not a bar at all.
+  `SKILLY_THEME=light|dark` overrides the whole chain for terminals that stay
+  silent or answer wrong.
+  - Detection runs in `cli.tsx` before `./app.js` is imported: `theme.ts` picks
+    its palette at module load, so the app module must load after the answer
+    exists. It writes the answer into `process.env.SKILLY_THEME`, which is also
+    what makes the palette survive a dev reload.
+  - The query restores cooked mode but never pauses stdin. Ink reads a paused
+    stdin as closed input and exits the app, so pausing after the query looked
+    like skilly quitting on its own.
+
 ## F. Notes
 
 - **F1 (settled).** A hook may block, never mutate.

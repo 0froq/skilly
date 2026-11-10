@@ -57,6 +57,8 @@ project_globs = ["~/code/0froq/**"]
 
 `SKILLY_SKILLS_BIN` 可以指向本机的 `skills` 可执行文件，用来代替 `npx --yes skills`。
 
+配色跟着终端底色走。启动时先问终端要背景色（OSC 11），不回答就看 `COLORFGBG`，都没有按深色处理。深色下光标行是 fzf 的 236 底 / 254 字，浅色下换成 251 底 / 237 字，左侧深灰竖条在浅色下用 245（251 压在米色背景上等于没画）。终端不说话、或者答案不对，可以 `SKILLY_THEME=light` / `SKILLY_THEME=dark` 直接指定。
+
 ## 标记
 
 一个槽位只表达一件事：字色只表示健康，其余维度都在详情页。
