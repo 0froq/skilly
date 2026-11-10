@@ -304,8 +304,12 @@ p {
   text-overflow: ellipsis;
 }
 
-.up {
-  color: var(--term-fg);
+/* The fixed cell for the update arrow, so names line up with or without one. */
+.gutter {
+  display: inline-block;
+  width: 4ch;
+  flex: none;
+  white-space: pre;
 }
 
 .c-red {

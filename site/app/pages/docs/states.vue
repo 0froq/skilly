@@ -45,15 +45,15 @@ const slots = [
             <span class="bar bar--focus">▌</span><span>~/.claude/skills</span><span class="c-dim"> (global)</span>
           </div>
           <div class="tr tr--active">
-            <span class="bar bar--focus">▌</span><span class="name">writing-plans</span>
+            <span class="bar bar--focus">▌</span><span class="gutter">    </span><span class="name">writing-plans</span>
           </div>
-          <div class="tr"><span class="bar bar--section">▌</span><span class="name">brainstorming</span></div>
-          <div class="tr"><span class="bar"> </span><span class="name">x18n ↑</span></div>
-          <div class="tr"><span class="bar"> </span><span class="name">plain install</span></div>
-          <div class="tr"><span class="bar"> </span><span class="name c-red">declared-not-installed</span></div>
-          <div class="tr"><span class="bar"> </span><span class="name c-yellow">modified-in-git</span></div>
-          <div class="tr"><span class="bar"> </span><span class="name c-gray">git-said-nothing</span></div>
-          <div class="tr"><span class="bar"> </span><span class="name c-dim">marked, cursor elsewhere</span></div>
+          <div class="tr"><span class="bar bar--section">▌</span><span class="gutter">    </span><span class="name">brainstorming</span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">   ↑</span><span class="name">outdated-copy</span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name">plain install</span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-red">declared-not-installed</span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-yellow">modified-in-git</span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-gray">git-said-nothing</span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-dim">marked, cursor elsewhere</span></div>
         </div>
       </figure>
 
