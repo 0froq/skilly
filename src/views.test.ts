@@ -9,6 +9,7 @@ import {
   healthColor,
   removeConfirmation,
   removeConfirmationLines,
+  updateConfirmation,
   updateDetail,
   updateMark,
 } from './views.js';
@@ -60,14 +61,27 @@ test('the update line names what a check would say and why an update is frozen',
   assert.equal(updateDetail(row({ ...base }), 'outdated'), 'update available');
   assert.equal(updateDetail(row({ ...base }), 'current'), 'up to date');
   assert.equal(updateDetail(row({ ...base, source: null }), undefined), 'not checked · frozen: no upstream source');
+  assert.equal(updateDetail(row({ ...base, lockInHead: true, lockState: 'committed' }), undefined), 'not checked');
   assert.equal(
-    updateDetail(row({ ...base, lockInHead: true, lockState: 'committed' }), undefined),
-    'not checked · frozen: the lock is committed in HEAD',
+    updateDetail(row({ ...base, lockInHead: true, lockState: 'committed' }), 'outdated'),
+    'update available · rewrites skills-lock.json',
   );
   assert.equal(
-    updateDetail(row({ ...base, lockInHead: true, lockState: 'modified' }), undefined),
-    'not checked · frozen: the lock is committed in HEAD',
+    updateDetail(row({ ...base, lockInHead: true, lockState: 'modified' }), 'current'),
+    'up to date',
   );
+  assert.equal(
+    updateDetail(row({ ...base, scope: 'global', lockInHead: true }), 'outdated'),
+    'update available',
+    'a global row has no project lock, so there is nothing to warn about',
+  );
+});
+
+test('an update that would rewrite a tracked lock asks first', () => {
+  assert.deepEqual(updateConfirmation('cloudflare-sites'), [
+    'Update cloudflare-sites? The install rewrites skills-lock.json, which git tracks.',
+    'Commit or restore the lock afterwards.  y update · n cancel',
+  ]);
 });
 
 test('a row says it is being checked while the check is running', () => {

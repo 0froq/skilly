@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyDeclaredBy, isUpdatable, skillId, type SkillRow } from './model.js';
+import { classifyDeclaredBy, isUpdatable, rewritesLock, skillId, type SkillRow } from './model.js';
 
 function row(overrides: Partial<SkillRow> & Pick<SkillRow, 'name' | 'scope'>): SkillRow {
   const projectPath = overrides.projectPath ?? (overrides.scope === 'project' ? '/work/app' : null);
@@ -35,15 +35,29 @@ test('a package dependency wins over the lock, and no declaration stays absent',
   );
 });
 
-test('update needs a source and never rewrites a lock committed in HEAD', () => {
+test('only a missing source stops an update, and a lock in HEAD asks first', () => {
   assert.equal(isUpdatable(row({ name: 'global', scope: 'global', lockInHead: false })), true);
   assert.equal(
     isUpdatable(row({ name: 'global-locked', scope: 'global', lockInHead: true })),
     true,
     'the global lock sits outside every repo, so a global row keeps its entry',
   );
-  assert.equal(isUpdatable(row({ name: 'pinned', scope: 'project', lockInHead: true })), false);
+  assert.equal(
+    isUpdatable(row({ name: 'pinned', scope: 'project', lockInHead: true })),
+    true,
+    'a lock in HEAD turns into a question, not a refusal',
+  );
   assert.equal(isUpdatable(row({ name: 'loose', scope: 'project', lockInHead: false })), true);
   assert.equal(isUpdatable(row({ name: 'no-source', scope: 'global', source: null })), false);
   assert.equal(isUpdatable(row({ name: 'no-source-project', scope: 'project', source: null })), false);
+});
+
+test('only a project row whose lock is in HEAD rewrites a tracked file', () => {
+  assert.equal(rewritesLock(row({ name: 'pinned', scope: 'project', lockInHead: true })), true);
+  assert.equal(rewritesLock(row({ name: 'loose', scope: 'project', lockInHead: false })), false);
+  assert.equal(
+    rewritesLock(row({ name: 'global-locked', scope: 'global', lockInHead: true })),
+    false,
+    'a global row has no project lock to rewrite',
+  );
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { skillId, type SkillRow } from './model.js';
-import { checkTargets, updateAllTargets } from './targets.js';
+import { checkTargets, updateAllRows, updateAllTargets } from './targets.js';
 
 function row(name: string, scope: 'global' | 'project', status: SkillRow['status'], projectPath: string | null): SkillRow {
   return {
@@ -60,17 +60,22 @@ test('update-all targets are gated by update eligibility in every scope', () => 
   assert.deepEqual(updateAllTargets({ skills: [noSource], scope: { kind: 'global' }, query: '', marked: [] }), []);
 });
 
-test('a project whose lock is committed in HEAD gets no update-all target (B3)', () => {
+test('a project whose lock is committed in HEAD still gets an update-all target (B3)', () => {
   const locked = row('beta', 'project', 'tracked', '/work/app');
   locked.lockInHead = true;
+  const model = { skills: [locked], scope: { kind: 'project' as const, path: '/work/app' }, query: '', marked: [] };
+  assert.deepEqual(updateAllTargets(model), [{ global: false, projectPath: '/work/app' }]);
   assert.deepEqual(
-    updateAllTargets({ skills: [locked], scope: { kind: 'project', path: '/work/app' }, query: '', marked: [] }),
-    [],
+    updateAllRows(model).map((skill) => skill.name),
+    ['beta'],
+    'the caller can see the lock rewrite coming',
   );
 
   const global = row('alpha', 'global', 'tracked', null);
   assert.deepEqual(
-    updateAllTargets({ skills: [locked, global], scope: { kind: 'all' }, query: '', marked: [] }).map((target) => target.projectPath),
-    [null],
+    updateAllTargets({ skills: [locked, global], scope: { kind: 'all' }, query: '', marked: [] }).map(
+      (target) => target.projectPath,
+    ),
+    [null, '/work/app'],
   );
 });

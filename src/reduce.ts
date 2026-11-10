@@ -6,6 +6,7 @@ import {
   cycleScope,
   isUpdatable,
   listEntries,
+  rewritesLock,
   selectedSkill,
   selectedSkills,
   updateBlocker,
@@ -17,7 +18,7 @@ import {
   type SkillRow,
 } from './model.js';
 import { removalTargets } from './removal.js';
-import { scopeChoices } from './targets.js';
+import { scopeChoices, updateAllRows } from './targets.js';
 import { conflictKey, promoteKey } from './views.js';
 
 export { removalTargets };
@@ -92,6 +93,7 @@ export function reduceKey(model: AppModel, press: KeyPress): KeyResult {
     case 'confirm-remove':
     case 'confirm-purge':
     case 'confirm-sync':
+    case 'confirm-update':
       return confirmKey(model, press);
     case 'help':
       return helpKey(model, press);
@@ -133,7 +135,7 @@ function browseKey(model: AppModel, press: KeyPress): KeyResult {
   if (input === 'r') return busy(model, 'Refreshing…', { type: 'refresh' });
   if (input === 'c') return busy(model, 'Checking…', { type: 'check' });
   if (input === 'u') return startUpdateOne(model);
-  if (input === 'U') return busy(model, 'Updating tracked skills…', { type: 'update-all' });
+  if (input === 'U') return startUpdateAll(model);
   if (input === ' ') return toggleMark(model);
   if (input === 'S') return startSync(model);
   if (input === 'd' || input === 'x') return startRemove(model);
@@ -161,10 +163,18 @@ function filterKey(model: AppModel, press: KeyPress): KeyResult {
 }
 
 function confirmKey(model: AppModel, press: KeyPress): KeyResult {
-  const purge = model.phase.type === 'confirm-purge';
-  const sync = model.phase.type === 'confirm-sync';
+  const phase = model.phase;
+  const purge = phase.type === 'confirm-purge';
+  const sync = phase.type === 'confirm-sync';
+  const update = phase.type === 'confirm-update';
   const skill = purge ? model.leftover[0] : selectedSkill(model);
   if (press.input === 'y' || press.input === 'Y') {
+    if (phase.type === 'confirm-update') {
+      if (phase.all) return busy(model, 'Updating tracked skills…', { type: 'update-all' });
+      const targets = updateTargets(model);
+      if (targets.length === 0) return notice({ ...model, phase: { type: 'browse' } }, 'Nothing to update');
+      return beginUpdate(model, targets);
+    }
     if (!skill) return notice({ ...model, phase: { type: 'browse' }, leftover: [] }, 'No skill selected');
     if (purge) return busy(model, `Purging ${skill.name}…`, { type: 'purge', skill });
     if (sync) {
@@ -179,9 +189,13 @@ function confirmKey(model: AppModel, press: KeyPress): KeyResult {
     return busy(model, `Removing ${targets.length} skill${targets.length === 1 ? '' : 's'}…`, { type: 'remove', skills: targets });
   }
   if (press.input === 'n' || press.input === 'N' || press.key.escape || press.input === 'q') {
+    let cancelled = 'Remove cancelled';
+    if (purge) cancelled = 'Purge skipped — the copy is kept';
+    else if (sync) cancelled = 'Sync cancelled';
+    else if (update) cancelled = 'Update cancelled';
     return notice(
       { ...model, phase: { type: 'browse' }, leftover: purge ? model.leftover.slice(1) : model.leftover },
-      purge ? 'Purge skipped — the copy is kept' : sync ? 'Sync cancelled' : 'Remove cancelled',
+      cancelled,
     );
   }
   return none(model);
@@ -391,21 +405,30 @@ function finishAdd(model: AppModel): KeyResult {
   });
 }
 
+/** `u`: the marked rows, or the one under the cursor. A lock in HEAD asks first. */
 function startUpdateOne(model: AppModel): KeyResult {
   const targets = updateTargets(model);
-  if (targets.length === 0) {
-    const picked = updatePicked(model);
-    const first = picked[0];
-    if (!first) return notice(model, 'No skill selected');
-    const reasons = new Set(
-      picked
-        .map((skill) => updateBlocker(skill))
-        .filter((reason): reason is 'no-source' | 'lock-in-head' => reason !== null),
-    );
-    const why = [...reasons].map(updateBlockerText).join(' and ');
-    const subject = picked.length === 1 ? first.name : `These ${picked.length} skills`;
-    return notice(model, why ? `${subject} cannot be updated: ${why}` : `${subject} cannot be updated`);
-  }
+  if (targets.length === 0) return updateRefusal(model);
+  if (targets.some(rewritesLock)) return none({ ...model, phase: { type: 'confirm-update', all: false } });
+  return beginUpdate(model, targets);
+}
+
+/** `U`: everything in view. The same question when a lock in HEAD is in the way. */
+function startUpdateAll(model: AppModel): KeyResult {
+  if (updateAllRows(model).some(rewritesLock)) return none({ ...model, phase: { type: 'confirm-update', all: true } });
+  return busy(model, 'Updating tracked skills…', { type: 'update-all' });
+}
+
+function updateRefusal(model: AppModel): KeyResult {
+  const picked = updatePicked(model);
+  const first = picked[0];
+  if (!first) return notice(model, 'No skill selected');
+  const subject = picked.length === 1 ? first.name : `These ${picked.length} skills`;
+  const sourced = picked.filter((skill) => skill.source !== null);
+  return notice(model, sourced.length === 0 ? `${subject} cannot be updated: no upstream source` : `${subject} cannot be updated`);
+}
+
+function beginUpdate(model: AppModel, targets: readonly SkillRow[]): KeyResult {
   if (targets.length === 1 && model.marked.length === 0) {
     return busy(model, `Updating ${targets[0]!.name}…`, { type: 'update-one', skill: targets[0]! });
   }
@@ -461,10 +484,6 @@ function updatePicked(model: AppModel): SkillRow[] {
 /** Selected rows gated by update eligibility alone (B3), not by remove eligibility. */
 function updateTargets(model: AppModel): SkillRow[] {
   return updatePicked(model).filter(isUpdatable);
-}
-
-function updateBlockerText(reason: 'no-source' | 'lock-in-head'): string {
-  return reason === 'no-source' ? 'no upstream source' : 'the lock is committed in HEAD';
 }
 
 function startSync(model: AppModel): KeyResult {

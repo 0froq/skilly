@@ -77,12 +77,40 @@ test('a skill with no source is not sent to update and says why', () => {
   const result = reduceKey(start, press('u'));
   assert.equal(result.effect.type, 'none');
   assert.match(result.model.notice, /no upstream source/);
+});
 
+function lockedModel(): AppModel {
   const committed = row({ name: 'gamma', scope: 'project', status: 'tracked', projectPath: '/work/app' });
   committed.lockInHead = true;
-  const locked = reduceKey(model([committed]), press('u'));
-  assert.equal(locked.effect.type, 'none');
-  assert.match(locked.model.notice, /lock is committed in HEAD/);
+  return model([committed]);
+}
+
+test('a lock in HEAD asks before an update rewrites a file git tracks (A3)', () => {
+  const asked = reduceKey(lockedModel(), press('u'));
+  assert.equal(asked.effect.type, 'none', 'nothing runs until the question is answered');
+  assert.deepEqual(asked.model.phase, { type: 'confirm-update', all: false });
+
+  const yes = reduceKey(asked.model, press('y'));
+  assert.equal(yes.effect.type, 'update-one');
+  assert.equal(yes.model.phase.type, 'busy');
+
+  const no = reduceKey(asked.model, press('n'));
+  assert.equal(no.effect.type, 'none');
+  assert.equal(no.model.phase.type, 'browse');
+  assert.equal(no.model.notice, 'Update cancelled');
+});
+
+test('U asks once when a lock in HEAD is in the way', () => {
+  const asked = reduceKey(lockedModel(), press('U'));
+  assert.equal(asked.effect.type, 'none');
+  assert.deepEqual(asked.model.phase, { type: 'confirm-update', all: true });
+  assert.equal(reduceKey(asked.model, press('y')).effect.type, 'update-all');
+});
+
+test('a lock that is only in the working tree asks nothing', () => {
+  const loose = row({ name: 'delta', scope: 'project', status: 'tracked', projectPath: '/work/app' });
+  const result = reduceKey(model([loose]), press('u'));
+  assert.equal(result.effect.type, 'update-one');
 });
 
 test('an update refusal names the rows update would act on, not the cursor row', () => {

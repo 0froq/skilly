@@ -9,8 +9,8 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: '/', label: 'Filter by name or source' },
   { keys: 'r', label: 'Refresh' },
   { keys: 'c', label: 'Check updates' },
-  { keys: 'u', label: 'Update selected skill (needs a source; never rewrites a lock committed in HEAD)' },
-  { keys: 'U', label: 'Update all updatable skills in view (no source or lock committed in HEAD are skipped)' },
+  { keys: 'u', label: 'Update selected skill (or the marked ones); a lock tracked by git asks first' },
+  { keys: 'U', label: 'Update every skill in view (no source is skipped; a tracked lock asks first)' },
   { keys: 'space', label: 'Mark / unmark, whole section on a header' },
   { keys: 'd', label: 'Remove marked (or selected) skills (confirm)' },
   { keys: 'a', label: 'Add a skill; on a plan or checklist, apply the chosen changes' },
@@ -40,4 +40,5 @@ export const MARK_HELP: readonly KeyHelp[] = [
   { keys: 'yellow', label: 'dirty: uncommitted changes in the working tree' },
   { keys: 'gray', label: 'unknown: git could not tell' },
   { keys: '↑', label: 'upstream has a newer version' },
+  { keys: '↑ yellow', label: 'updating it rewrites a lock that git tracks, so it asks first' },
 ];

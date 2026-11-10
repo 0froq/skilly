@@ -41,25 +41,34 @@ export function updateMark(outdated: boolean): string {
  * The detail-pane update line: what a check would say, plus why an update is
  * refused (A1, A3). The lock that git already tracks stays frozen.
  */
+const UPDATE_LABEL: Record<UpdateState, string> = {
+  outdated: 'update available',
+  current: 'up to date',
+};
+
 export function updateDetail(
   skill: Pick<SkillRow, 'source' | 'scope' | 'lockInHead'>,
   state: UpdateState | undefined,
   options: { checking?: boolean } = {},
 ): string {
-  const frozen = !skill.source
-    ? 'frozen: no upstream source'
-    : skill.scope !== 'global' && skill.lockInHead
-      ? 'frozen: the lock is committed in HEAD'
-      : null;
-  const label =
-    state === 'outdated'
-      ? 'update available'
-      : state === 'current'
-        ? 'up to date'
-        : !frozen && options.checking
-          ? 'checking…'
-          : 'not checked';
-  return frozen ? `${label} · ${frozen}` : label;
+  const label = state ? UPDATE_LABEL[state] : options.checking && skill.source ? 'checking…' : 'not checked';
+  if (!skill.source) return `${label} · frozen: no upstream source`;
+  // The lock note belongs to the moment the decision is made, not to every line.
+  if (state === 'outdated' && skill.scope !== 'global' && skill.lockInHead) {
+    return `${label} · rewrites skills-lock.json`;
+  }
+  return label;
+}
+
+/**
+ * What `u` / `U` asks before an update rewrites a lock that git tracks (A3):
+ * the file is committed, so the update leaves a change for the user to own.
+ */
+export function updateConfirmation(subject: string): string[] {
+  return [
+    `Update ${subject}? The install rewrites skills-lock.json, which git tracks.`,
+    'Commit or restore the lock afterwards.  y update · n cancel',
+  ];
 }
 
 /**

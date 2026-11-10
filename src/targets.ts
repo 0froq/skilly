@@ -29,6 +29,22 @@ export function checkTargets(model: Pick<AppModel, 'skills' | 'scope' | 'query' 
   return [...targets.values()];
 }
 
+/**
+ * The rows a bulk update will touch, following the same rules as
+ * `updateAllTargets`, so the caller can warn about a lock rewrite first.
+ */
+export function updateAllRows(model: Pick<AppModel, 'skills' | 'scope' | 'query' | 'marked'>): SkillRow[] {
+  const rows = activeRows(model);
+  if (rows.length < model.skills.length) return rows.filter(isUpdatable);
+  if (model.query.trim()) return visibleSkills(model).filter(isUpdatable);
+  const scope = model.scope;
+  if (scope.kind === 'global') return rows.filter((row) => row.scope === 'global' && isUpdatable(row));
+  if (scope.kind === 'project') {
+    return rows.filter((row) => row.scope === 'project' && row.projectPath === scope.path && isUpdatable(row));
+  }
+  return model.skills.filter(isUpdatable);
+}
+
 export function updateAllTargets(model: Pick<AppModel, 'skills' | 'scope' | 'query' | 'marked'>): ScopeTarget[] {
   const rows = activeRows(model);
   if (rows.length < model.skills.length) {

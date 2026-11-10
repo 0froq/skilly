@@ -6,6 +6,7 @@ import { renderMarkdown, type MdLine } from './markdown.js';
 import { FOOTER, KEY_HELP, MARK_HELP } from './help.js';
 import {
   listEntries,
+  rewritesLock,
   scrollStart,
   selectedEntry,
   selectedSkill,
@@ -28,6 +29,7 @@ import {
   healthColor,
   promoteKey,
   removeConfirmationLines,
+  updateConfirmation,
   updateDetail,
   updateMark,
 } from './views.js';
@@ -69,6 +71,7 @@ export function Screen(props: ScreenProps) {
     case 'confirm-remove':
     case 'confirm-purge':
     case 'confirm-sync':
+    case 'confirm-update':
       return <BrowseScreen {...props} />;
     default: {
       const unreachable: never = phase;
@@ -437,7 +440,12 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
   const { model, columns, rows } = props;
   const stacked = columns < 76;
   // The remove confirmation is a multi-line block, so it takes rows from the body.
-  const footerHeight = model.phase.type === 'confirm-remove' ? removeConfirmationLines(removalTargets(model)).length : 1;
+  const footerHeight =
+    model.phase.type === 'confirm-remove'
+      ? removeConfirmationLines(removalTargets(model)).length
+      : model.phase.type === 'confirm-update'
+        ? updateConfirmation(updateSubject(model, selectedSkill(model))).length
+        : 1;
   const bodyHeight = Math.max(6, rows - 4 - (footerHeight - 1));
   const listWidth = stacked ? columns : Math.max(28, Math.min(42, Math.floor(columns * 0.36)));
   const listHeight = stacked ? Math.max(4, Math.floor(bodyHeight * 0.5)) : bodyHeight;
@@ -499,6 +507,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
                 width={lineWidth}
                 inSection={section.has(row.skill.id)}
                 outdated={model.updates[row.skill.id] === 'outdated'}
+                rewritesLock={rewritesLock(row.skill)}
               />
             );
           })}
@@ -614,13 +623,14 @@ function SkillLine(props: {
   marked: boolean;
   width: number;
   outdated: boolean;
+  rewritesLock: boolean;
   inSection: boolean;
 }) {
-  const updated = updateMark(props.outdated);
+  const arrow = updateMark(props.outdated);
   const name = clipEnd(props.skill.name, Math.max(1, props.width - 7));
-  // One cell of padding before the background ends, so a clipped `…` never touches it.
-  const body = padTo(`   ${updated || ' '} ${name}`, props.width - 1);
   const color = props.selected ? CURRENT.fg : healthColor(props.skill);
+  // Yellow says this update lands in a lock that git tracks, so it asks first.
+  const arrowColor = props.selected ? undefined : props.rewritesLock ? 'yellow' : undefined;
   // The left bar alone says why a row stands out: cursor, space mark, section member.
   // fzf's pointer carries `fg+` like the text beside it, so the cursor row is one ink.
   const bar = props.selected || props.marked || props.inSection ? '▌' : ' ';
@@ -628,7 +638,9 @@ function SkillLine(props: {
   return (
     <Text wrap="truncate" bold={props.selected} backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
       <Text color={barColor}>{bar}</Text>
-      {body}
+      {'   '}
+      {arrow ? <Text color={arrowColor}>{arrow}</Text> : ' '}
+      {` ${padTo(name, props.width - 6)}`}
     </Text>
   );
 }
@@ -769,11 +781,31 @@ function EmptyDetail(props: { model: AppModel }) {
   );
 }
 
+/** Who the update question is about: the marks, the cursor, or the whole view. */
+function updateSubject(model: AppModel, selected: SkillRow | null): string {
+  if (model.phase.type === 'confirm-update' && model.phase.all) return 'every skill in view';
+  const marked = model.marked.length;
+  if (marked > 0) return `${marked} marked skill${marked === 1 ? '' : 's'}`;
+  return selected?.name ?? 'this skill';
+}
+
 function Footer(props: { model: AppModel; columns: number; selected: SkillRow | null }) {
   if (props.model.phase.type === 'confirm-remove') {
     return (
       <Box flexDirection="column">
         {removeConfirmationLines(removalTargets(props.model)).map((line) => (
+          <Text key={line} color="gray">
+            {line}
+          </Text>
+        ))}
+      </Box>
+    );
+  }
+  if (props.model.phase.type === 'confirm-update') {
+    const lines = updateConfirmation(updateSubject(props.model, props.selected));
+    return (
+      <Box flexDirection="column">
+        {lines.map((line) => (
           <Text key={line} color="gray">
             {line}
           </Text>

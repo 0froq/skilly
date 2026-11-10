@@ -82,6 +82,7 @@ export type Phase =
   | { type: 'browse' }
   | { type: 'filter'; before: string }
   | { type: 'confirm-remove' }
+  | { type: 'confirm-update'; all: boolean }
   | { type: 'confirm-purge' }
   | { type: 'confirm-sync' }
   | { type: 'help' }
@@ -215,8 +216,17 @@ export function updateBlocker(skill: SkillRow): 'no-source' | 'lock-in-head' | n
   return null;
 }
 
+/**
+ * Only a missing source stops an update (B3). A lock in HEAD does not: it makes
+ * the update ask first, because `skills update` rewrites a file git tracks.
+ */
 export function isUpdatable(skill: SkillRow): boolean {
-  return updateBlocker(skill) === null;
+  return updateBlocker(skill) !== 'no-source';
+}
+
+/** An update of this row rewrites a `skills-lock.json` that HEAD already has. */
+export function rewritesLock(skill: SkillRow): boolean {
+  return updateBlocker(skill) === 'lock-in-head';
 }
 
 export function scopeKey(scope: ScopeFilter): string {
