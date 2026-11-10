@@ -307,13 +307,18 @@ recorded, `dropped` = decided against.
     frozen row keeps saying `not checked · frozen: …`, because no check will
     ever answer it.
 
-- **E5 (settled).** Light terminals get their own pair, because the cursor row
-  is the only place the TUI paints a background: a dark band on a cream page
-  reads as a hole, and `ansi256(254)` text on it is the wrong ink anyway.
+- **E5 (settled).** The cursor row is LiG's highlight pair, one per background:
+  `#272622` on `#f4f2ec` for dark, `#e4e2dc` on `#2f2e2a` for light. That is the
+  pair fzf is actually configured with here (`bg+` / `fg+` in the LiG `.fzfrc`)
+  and the same pair Ghostty calls `selection-background`, so the active row and
+  fzf's current line are the same colour. It is hex, not an ANSI name, because
+  LiG keeps the highlight outside the 16- and 256-colour palettes: fzf's built-in
+  256 themes (236 on 254 dark, 251 on 237 light) are not what this terminal
+  shows, which is what made the first attempt look wrong in light mode.
+  The dim left bar is one step quieter than the band, LiG's border colour:
+  `#2f2e2a` dark, `#cccac5` light.
   `src/termbg.ts` asks the terminal for its background at startup with an OSC 11
   query (200 ms, then give up), falls back to `COLORFGBG`, and then to dark.
-  Dark keeps fzf's 236 on 254. Light is fzf's 251 on 237, and the dim left bar
-  moves from 236 to 245, since 251 on a cream page is not a bar at all.
   `SKILLY_THEME=light|dark` overrides the whole chain for terminals that stay
   silent or answer wrong.
   - Detection runs in `cli.tsx` before `./app.js` is imported: `theme.ts` picks

@@ -19,8 +19,10 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   /* The TUI's own colours, so the figure matches a real terminal. */
   --term-bg: #111113;
-  --term-row: #303030;
-  --term-fg: #eeeeee;
+  --term-row: #272622;
+  --term-row-fg: #f4f2ec;
+  --term-bar: #2f2e2a;
+  --term-fg: #b9b7b2;
   --term-dim: #7b7973;
   --term-green: #73c07f;
   --term-red: #ff6b6b;
@@ -279,6 +281,7 @@ p {
 
 .tr--active {
   background: var(--term-row);
+  color: var(--term-row-fg);
 }
 
 .tr--header {
@@ -296,7 +299,7 @@ p {
 }
 
 .bar--section {
-  color: var(--term-row);
+  color: var(--term-bar);
 }
 
 .name {
