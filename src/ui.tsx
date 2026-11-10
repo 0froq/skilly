@@ -478,10 +478,10 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
                   key={row.id}
                   bold={focused}
                   wrap="truncate"
-                  color={focused ? CURRENT.fg : undefined}
+                  color={LIG.accent}
                   backgroundColor={focused ? CURRENT.bg : undefined}
                 >
-                  {marker}
+                  {focused ? <Text color={CURRENT.fg}>{marker}</Text> : marker}
                   {padTo(` ${clipEnd(row.label, lineWidth - 3 - lockCells)}${lockText}`, focused ? lineWidth - 1 : 0)}
                 </Text>
               );
