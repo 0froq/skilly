@@ -342,11 +342,12 @@ export function withRefresh(model: AppModel, data: RefreshResult): AppModel {
     discoverNotes: data.notes,
     skills: data.skills,
     scope,
-    updates: {},
+    // A check started during the scan is still out; keep its answers and state.
+    updates: pruneUpdates(data.skills, model.updates),
     scan: null,
     leftover: [],
     marked: [],
-    check: null,
+    check: model.check,
     logText: data.log || model.logText,
     notice: refreshNotice(data),
   };
@@ -441,6 +442,23 @@ export function pendingCheckCount(
   targets: readonly { global: boolean; projectPath: string | null }[],
 ): number {
   return checkableRows(skills, targets).filter((skill) => updates[skill.id] === undefined).length;
+}
+
+/**
+ * A refresh replaces the rows, so an answer for a row that is gone has nowhere
+ * to land. Answers for rows that are still there survive: the check may still
+ * be running while the scan lands.
+ */
+export function pruneUpdates(
+  skills: readonly SkillRow[],
+  updates: Record<string, UpdateState>,
+): Record<string, UpdateState> {
+  const ids = new Set(skills.map((skill) => skill.id));
+  const next: Record<string, UpdateState> = {};
+  for (const [id, state] of Object.entries(updates)) {
+    if (ids.has(id)) next[id] = state;
+  }
+  return next;
 }
 
 export function applyCheck(

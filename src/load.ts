@@ -51,6 +51,8 @@ export interface ScopeLanded {
 
 export interface RefreshHooks extends Pick<RunSkillsOptions, 'signal'> {
   onProgress?: (progress: ScanProgress) => void;
+  /** Right after discovery, so a check can start before the listing finishes. */
+  onProjects?: (projects: readonly string[]) => void;
   onScope?: (landed: ScopeLanded) => void;
 }
 
@@ -68,6 +70,7 @@ export async function refreshAll(configFile: string, hooks: RefreshHooks = {}): 
   const globLabel = config.globs.length > 1 ? `${config.globs.length} globs` : (config.globs[0] ?? '');
   report({ label: 'Finding projects', completed: 0, total: 0, current: globLabel, found: 0 });
   const discovered = await discoverProjects(config.globs);
+  hooks.onProjects?.(discovered.projects);
   const notes = [...discovered.notes];
   if (config.created) notes.unshift(`Created ${configFile}`);
   if (config.error) notes.unshift(config.error);

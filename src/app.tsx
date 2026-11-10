@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { WriteStream } from 'node:tty';
 import { useApp, useInput, useStdout, Text } from 'ink';
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
-import { buildAddArgs, buildCheckArgs, buildUpdateArgs } from './commands.js';
+import { buildAddArgs, buildCheckArgs, buildUpdateArgs, type ScopeTarget } from './commands.js';
 import { writeConfig } from './config.js';
 import { planConsistency, type ConsistencyPlan } from './consistency.js';
 import { applyConsistency, readConflictDiff } from './consistency-apply.js';
@@ -21,6 +21,7 @@ import {
   initialModel,
   markOutdated,
   pendingCheckCount,
+  pruneUpdates,
   selectedSkills,
   withRefresh,
   type AppModel,
@@ -92,24 +93,60 @@ function Shell(props: {
   };
 
   /**
+   * What a sweep knows while it runs. The check starts as soon as projects are
+   * discovered, so an answer can arrive before the directory it belongs to has
+   * listed its skills; `answers` holds those until `mergeScope` replays them.
+   */
+  const checkRef = useRef<{ targets: ScopeTarget[]; answers: Map<string, string[]>; problems: string[] }>({
+    targets: [],
+    answers: new Map(),
+    problems: [],
+  });
+
+  const scopeKeyOf = (target: { global: boolean; projectPath: string | null }): string =>
+    target.global ? 'global' : (target.projectPath ?? '');
+
+  const checkNotice = (current: AppModel, updates: Record<string, UpdateState>): string => {
+    const targets = checkRef.current.targets;
+    const total = checkableRows(current.skills, targets).length;
+    const answered = total - pendingCheckCount(current.skills, updates, targets);
+    // The denominator grows as directories land, so a running scan reports
+    // answers only; the full `answered/total` appears once the list is settled.
+    return current.scan ? `Checking updates… ${answered} answered` : `Checking updates… ${answered}/${total}`;
+  };
+
+  /**
    * Rows land per directory, so the list grows while the rest of the sweep is
    * still running instead of waiting behind a full screen of progress.
    */
   const mergeScope = (landed: { global: boolean; projectPath: string | null; rows: readonly SkillRow[] }): void => {
     const scope = landed.global ? 'global' : 'project';
-    setModel((current) => ({
-      ...current,
-      skills: [
+    setModel((current) => {
+      const skills = [
         ...current.skills.filter((row) => row.scope !== scope || row.projectPath !== landed.projectPath),
         ...landed.rows,
-      ].sort(compareSkills),
-    }));
+      ].sort(compareSkills);
+      // This directory may already be answered: settle its rows on arrival
+      // instead of leaving them spinning until the next sweep.
+      const names = checkRef.current.answers.get(scopeKeyOf(landed));
+      const updates = names ? applyCheck(skills, current.updates, landed, names) : current.updates;
+      return { ...current, skills, updates, notice: names ? checkNotice(current, updates) : current.notice };
+    });
   };
 
   const finishRefresh = async (job: number, signal: AbortSignal, prefix: string | null): Promise<void> => {
     if (!alive(job)) return;
     const data = await refreshAll(props.configPath, {
       signal,
+      // The check needs the directories, not their skills, so it can start now.
+      onProjects: (projects) => {
+        if (!alive(job)) return;
+        const targets: ScopeTarget[] = [
+          { global: true, projectPath: null },
+          ...projects.map((projectPath) => ({ global: false, projectPath })),
+        ];
+        void startCheck(targets, job, signal);
+      },
       onScope: (landed) => {
         if (!alive(job)) return;
         mergeScope(landed);
@@ -158,9 +195,11 @@ function Shell(props: {
         case 'refresh':
           await runRefresh();
           return;
-        case 'check':
-          await runCheck(snapshot);
+        case 'check': {
+          const { job, signal } = begin();
+          await startCheck(checkTargets(snapshot), job, signal);
           return;
+        }
         case 'update-one':
           await runUpdates(snapshot, [{ global: effect.skill.scope === 'global', projectPath: effect.skill.projectPath, names: [effect.skill.name] }], 'Updated');
           return;
@@ -230,33 +269,25 @@ function Shell(props: {
    * so the arrows fill in instead of a full-screen progress view.
    */
   /**
-   * Always quiet: the check never takes the screen. Rows spin in their gutter
-   * until upstream names them, the footer counts answers, and the notice line
-   * gets the verdict at the end.
+   * Ask upstream about each target. It runs beside the scan, not after it: the
+   * check needs directories, and the listing needs nothing from the check, so
+   * waiting for a full listing only delayed the arrows.
    */
-  const runCheck = async (snapshot: AppModel): Promise<void> => {
-    const targets = checkTargets(snapshot);
-    if (targets.length === 0) {
-      setModel((current) => ({ ...current, notice: 'Nothing to check in this view' }));
-      return;
-    }
-    const { job, signal } = begin();
-    // The count is rows, not directories: one directory can hold several skills
-    // from several sources, and upstream answers them one source at a time.
-    const total = checkableRows(snapshot.skills, targets).length;
-    const progress = (updates: Record<string, UpdateState>): string => {
-      const pending = pendingCheckCount(snapshot.skills, updates, targets);
-      return `Checking updates… ${total - pending}/${total}`;
-    };
+  const startCheck = async (
+    targets: readonly ScopeTarget[],
+    job: number,
+    signal: AbortSignal,
+  ): Promise<void> => {
+    if (targets.length === 0) return;
+    checkRef.current = { targets: [...targets], answers: new Map(), problems: [] };
     setModel((current) => {
       // Forget the answers this sweep is replacing, so those rows spin again.
       const updates = clearCheck(current.skills, current.updates, targets);
-      return { ...current, updates, notice: progress(updates), check: { running: true } };
+      return { ...current, updates, check: { running: true }, notice: checkNotice(current, updates) };
     });
-    const problems: string[] = [];
     // Scopes are independent, so they run together. Four at a time keeps the
     // network busy without spawning a `npx` per project all at once.
-    await mapPool(targets, 4, async (target) => {
+    await mapPool([...targets], 4, async (target) => {
       if (!alive(job)) return;
       const args = buildCheckArgs(target);
       const cwd = projectCwd(target, homedir());
@@ -277,30 +308,39 @@ function Shell(props: {
           const names = parseCheckOutput(ready).outdated;
           if (names.length === 0) return;
           setModel((current) => {
+            const key = scopeKeyOf(target);
+            const known = checkRef.current.answers.get(key) ?? [];
+            const added = names.filter((name) => !known.includes(name));
+            if (added.length > 0) checkRef.current.answers.set(key, [...known, ...added]);
             const updates = markOutdated(current.skills, current.updates, target, names);
-            return { ...current, updates, notice: progress(updates) };
+            return { ...current, updates, notice: checkNotice(current, updates) };
           });
         },
       });
       if (!alive(job) || result.aborted) return;
       if (result.timedOut || (result.code !== 0 && result.code !== 1)) {
-        problems.push(firstLine(result.stderr) || `${cwd}: check failed`);
+        checkRef.current.problems.push(firstLine(result.stderr) || `${cwd}: check failed`);
       }
       const parsed = parseCheckOutput(result.stdout);
+      // Keep the verdict even for rows that have not landed yet.
+      checkRef.current.answers.set(scopeKeyOf(target), parsed.outdated);
       setModel((current) => {
         // Everything this directory did not name is answered and current.
         const updates = applyCheck(current.skills, current.updates, target, parsed.outdated);
-        return { ...current, updates, notice: progress(updates) };
+        return { ...current, updates, notice: checkNotice(current, updates) };
       });
     });
     if (!alive(job)) return;
     setModel((current) => {
-      const outdated = Object.values(current.updates).filter((state) => state === 'outdated').length;
+      // Count what upstream named, not what is on screen: a directory can be
+      // answered before its rows land.
+      const outdated = [...checkRef.current.answers.values()].reduce((sum, names) => sum + names.length, 0);
       const done =
-        problems[0] ?? (outdated > 0 ? `${outdated} update${outdated === 1 ? '' : 's'} available` : 'Up to date');
+        checkRef.current.problems[0] ??
+        (outdated > 0 ? `${outdated} update${outdated === 1 ? '' : 's'} available` : 'Up to date');
       return {
         ...current,
-        check: current.check ? { ...current.check, running: false } : current.check,
+        check: { running: false },
         // Only replace the line we wrote; anything the user did meanwhile wins.
         notice: current.notice.startsWith('Checking updates') ? done : current.notice,
       };
@@ -649,16 +689,6 @@ function Shell(props: {
       abortRef.current?.abort();
     };
   }, []);
-
-  // Entering the TUI is reason enough to ask upstream: the arrows are there
-  // before anyone presses `c`.
-  const autoCheckRef = useRef(false);
-  useEffect(() => {
-    if (props.restore || autoCheckRef.current) return;
-    if (model.phase.type !== 'browse' || model.scan !== null || model.skills.length === 0) return;
-    autoCheckRef.current = true;
-    void runCheck(model);
-  }, [model]);
 
   /** Dev mode: hand the snapshot to the loader, which mounts a fresh app. */
   const reloadUi = (): void => {

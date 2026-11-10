@@ -9,6 +9,7 @@ import {
   isUpdatable,
   markOutdated,
   pendingCheckCount,
+  pruneUpdates,
   rewritesLock,
   skillId,
   type SkillRow,
@@ -115,6 +116,16 @@ test('an arrow lands per source, not per directory', () => {
   const settled = applyCheck(skills, partial, target, ['demo']);
   assert.deepEqual(settled, { [demo.id]: 'outdated', [other.id]: 'current' });
   assert.equal(pendingCheckCount(skills, settled, [target]), 0);
+});
+
+test('a refresh keeps the answers of rows it still has', () => {
+  const kept = row({ name: 'kept', scope: 'global' });
+  const gone = row({ name: 'gone', scope: 'global' });
+  const updates = { [kept.id]: 'outdated' as const, [gone.id]: 'current' as const };
+
+  // A check can still be out while the scan replaces the list, so answers that
+  // still have a row must survive the refresh.
+  assert.deepEqual(pruneUpdates([kept], updates), { [kept.id]: 'outdated' });
 });
 
 test('a fresh sweep forgets the answers it is about to ask again', () => {
