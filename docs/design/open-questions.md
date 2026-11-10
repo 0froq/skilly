@@ -318,10 +318,11 @@ recorded, `dropped` = decided against.
   The row's ink is `fg+` and bold: fzf boldifies `fg+` (`--bold` defaults
   to true, `InitTheme`'s `boldify`), so a band whose text is not bold reads
   as a different weight next to fzf's.
-  A section header follows the same rule as a skill row: default ink and weight
-  until the cursor lands on it, then `fg+`, bold, the band, and the same left
-  bar. Green is not a list colour any more; it stays in prompt lines, key hints
-  and the section lock mark's neighbours, where LiG means it.
+  A section header keeps LiG's green ink, because a header is a label, not a
+  row: it says which scope or directory the rows below belong to. What it takes
+  from the cursor row is the weight (bold only while the cursor sits on it) and
+  the left bar, which switches from green to `fg+` so the cursor is one ink
+  everywhere.
   The row's left bar is `fg+` as well, because fzf paints `pointer` in the same
   ink; the colour that used to be green on the cursor row now only appears where
   LiG means it (prompt, section header).

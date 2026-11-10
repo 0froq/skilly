@@ -285,6 +285,10 @@ p {
   font-weight: 700;
 }
 
+.tr--header {
+  color: var(--term-green);
+}
+
 .bar {
   display: inline-block;
   width: 2ch;
