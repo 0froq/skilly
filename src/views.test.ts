@@ -5,6 +5,7 @@ import {
   agentStateLabel,
   declaredDetail,
   gitCodeLabel,
+  gitMark,
   gitTrackedNote,
   healthColor,
   removeConfirmation,
@@ -102,6 +103,21 @@ test('the detail pane prints git\'s own code for the install path', () => {
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: 'MM' })), 'MM');
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '' })), 'clean');
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'global', gitCode: null })), '—');
+});
+
+test('the row only marks a tracked path that drifted (A)', () => {
+  const mark = (gitCode: string | null) => gitMark(row({ name: 'a', scope: 'project', gitCode }));
+
+  // Untracked and ignored install paths are the expected state, not a problem.
+  assert.equal(mark('??'), '');
+  assert.equal(mark('!!'), '');
+  assert.equal(mark(''), '');
+  assert.equal(mark(null), '');
+  // A tracked path that changed is the only thing worth a code on the row.
+  assert.equal(mark(' M'), 'M');
+  assert.equal(mark('M '), 'M');
+  assert.equal(mark('MM'), 'MM');
+  assert.equal(mark('R '), 'R');
 });
 
 test('the remove prompt names what comes back (A1)', () => {

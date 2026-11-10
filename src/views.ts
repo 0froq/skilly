@@ -82,6 +82,20 @@ export function gitCodeLabel(skill: Pick<SkillRow, 'gitCode'>): string {
   return code.length > 0 ? code : 'clean';
 }
 
+/** Two cells: the longest porcelain codes are `MM`, `UU`, `AM`, `RM`. */
+export const GIT_MARK_WIDTH = 2;
+
+/**
+ * The row-level git mark. Only a path git already tracks and now sees drift
+ * earns one: an untracked or ignored install path is the expected state (C9),
+ * so `??` and `!!` stay silent. The code itself is porcelain, never a glyph.
+ */
+export function gitMark(skill: Pick<SkillRow, 'gitCode'>): string {
+  const code = skill.gitCode?.trim() ?? '';
+  if (code === '' || code === '??' || code === '!!') return '';
+  return code;
+}
+
 export function gitTrackedNote(skill: SkillRow): string | null {
   return skill.workspace === 'tracked' || skill.workspace === 'dirty'
     ? 'Tracked by git: this path is committed. Removing it changes the repository; git restore brings it back.'
