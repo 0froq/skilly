@@ -298,12 +298,14 @@ recorded, `dropped` = decided against.
   from `lockGlyph()` and is a separate channel.
 - **E4 (settled).** The update check runs on entry, not on request. Once the
   first scan lands, the app starts `npx skills check` per scope in the
-  background (`runCheck(model, { quiet: true })`), keeps the browse screen, and
-  writes `Checking updates… <answered>/<rows>` into the notice line.
-  The quiet run never sets `phase`, so it cannot steal the screen from a
-  filter or a confirmation, and it writes its final notice only while the notice
-  is still its own string, so whatever the user did meanwhile wins. `c` re-runs
-  the same thing loudly, with the progress screen, which is why the key stays.
+  background (`runCheck(model)`), keeps the browse screen, and writes
+  `Checking updates… <answered>/<rows>` into the notice line.
+  The run never sets `phase`, so it cannot steal the screen from a filter or a
+  confirmation, and it writes its final notice only while the notice is still
+  its own string, so whatever the user did meanwhile wins. `c` re-runs exactly
+  the same thing, which is why the check screen and `phase: 'check'` are gone:
+  the list is already the progress display, with a spinner per unanswered row.
+  The `p` plan moved to the browse screen with them.
   - Facts land per scope, not at the end: each answered scope writes its
     `updates` entries straight away, so the global rows get their arrows while
     the project scopes are still running. Waiting for the whole sweep made a
