@@ -53,9 +53,7 @@ export function Screen(props: ScreenProps) {
     case 'add':
       return <AddScreen {...props} />;
     case 'busy':
-      return props.model.check ? <CheckScreen {...props} /> : <LogScreen {...props} />;
-    case 'check':
-      return <CheckScreen {...props} />;
+      return <LogScreen {...props} />;
     case 'consistency':
       return <ConsistencyScreen {...props} />;
     case 'conflict':
@@ -189,59 +187,6 @@ function useSpinner(active = true): string {
     };
   }, [active]);
   return SPINNER[frame] ?? '⠋';
-}
-
-function CheckScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
-  const spin = useSpinner();
-  const check = props.model.check;
-  if (!check) return null;
-  const done = check.scopes.filter((scope) => scope.state === 'done' || scope.state === 'failed').length;
-  const outdated = check.scopes.reduce((sum, scope) => sum + scope.outdated.length, 0);
-  return (
-    <Frame {...props} title="Checking for updates">
-      <Text color="gray">
-        {' '}
-        {done}/{check.scopes.length} scopes · {outdated} update{outdated === 1 ? '' : 's'} found
-      </Text>
-      <Text> </Text>
-      {check.scopes.map((scope, index) => {
-        const icon =
-          scope.state === 'done'
-            ? '✓'
-            : scope.state === 'failed'
-              ? '✗'
-              : scope.state === 'running'
-                ? spin
-                : '·';
-        const color =
-          scope.state === 'done' ? 'green' : scope.state === 'failed' ? 'red' : scope.state === 'running' ? LIG.accent : 'gray';
-        return (
-          <Box key={scope.label} flexDirection="column">
-            <Text wrap="truncate">
-              <Text color={color}> {icon} </Text>
-              <Text bold={index === check.index}>{scope.label}</Text>
-              {scope.outdated.length > 0 ? <Text color="magenta"> {scope.outdated.length} update{scope.outdated.length === 1 ? '' : 's'}</Text> : null}
-              {scope.state === 'done' && scope.outdated.length === 0 ? <Text color="gray"> up to date</Text> : null}
-              {scope.note ? <Text color="red"> {clipEnd(scope.note, 40)}</Text> : null}
-            </Text>
-            {scope.outdated.map((name) => (
-              <Text key={name} color="magenta" wrap="truncate">
-                {'    '}{clipEnd(name, Math.max(8, props.columns - 8))}
-              </Text>
-            ))}
-          </Box>
-        );
-      })}
-      <Text> </Text>
-      <Text color={LIG.accent}>consistency</Text>
-      <Text color="gray">
-        {done === check.scopes.length
-          ? '  p  open the dry-run plan: promote orphans, decide conflicts'
-          : '  p  available when this check finishes'}
-      </Text>
-      <Text color="gray">{done === check.scopes.length ? '  esc back · p plan' : 'ctrl+c aborts'}</Text>
-    </Frame>
-  );
 }
 
 function ConsistencyScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {

@@ -89,7 +89,6 @@ export type Phase =
   | { type: 'busy' }
   | { type: 'config'; index: number; draft: string | null }
   | { type: 'add'; step: AddStep; source: string; skill: string; agents: string; scopeIndex: number }
-  | { type: 'check' }
   | { type: 'consistency'; view: ConsistencyView }
   | { type: 'conflict'; view: ConsistencyView; index: number; diff: ConflictDiff | null; error: string | null }
   | { type: 'coverage'; view: CoverageView };
@@ -134,16 +133,7 @@ export interface ScanProgress {
   found: number;
 }
 
-export interface CheckScope {
-  label: string;
-  state: 'pending' | 'running' | 'done' | 'failed';
-  outdated: string[];
-  note: string | null;
-}
-
 export interface CheckState {
-  index: number;
-  scopes: CheckScope[];
   /** True while `npx skills check` is still walking the targets. */
   running: boolean;
 }

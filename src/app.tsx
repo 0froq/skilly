@@ -24,7 +24,6 @@ import {
   selectedSkills,
   withRefresh,
   type AppModel,
-  type CheckScope,
   type ConsistencyView,
   type CoverageView,
   type SkillRow,
@@ -230,24 +229,19 @@ function Shell(props: {
    * `quiet` keeps the list on screen: the entry check runs while the user browses,
    * so the arrows fill in instead of a full-screen progress view.
    */
-  const runCheck = async (snapshot: AppModel, options: { quiet?: boolean } = {}): Promise<void> => {
-    const quiet = options.quiet === true;
+  /**
+   * Always quiet: the check never takes the screen. Rows spin in their gutter
+   * until upstream names them, the footer counts answers, and the notice line
+   * gets the verdict at the end.
+   */
+  const runCheck = async (snapshot: AppModel): Promise<void> => {
     const targets = checkTargets(snapshot);
     if (targets.length === 0) {
-      if (quiet) return;
-      setModel((current) => ({ ...current, phase: { type: 'browse' }, notice: 'Nothing to check in this view' }));
+      setModel((current) => ({ ...current, notice: 'Nothing to check in this view' }));
       return;
     }
     const { job, signal } = begin();
-    const label = (target: (typeof targets)[number]): string =>
-      target.global ? 'global' : shortenPath(target.projectPath ?? '');
-    const scopes: CheckScope[] = targets.map((target) => ({
-      label: label(target),
-      state: 'pending',
-      outdated: [],
-      note: null,
-    }));
-    // The count is rows, not directories: a directory can hold several skills
+    // The count is rows, not directories: one directory can hold several skills
     // from several sources, and upstream answers them one source at a time.
     const total = checkableRows(snapshot.skills, targets).length;
     const progress = (updates: Record<string, UpdateState>): string => {
@@ -257,31 +251,15 @@ function Shell(props: {
     setModel((current) => {
       // Forget the answers this sweep is replacing, so those rows spin again.
       const updates = clearCheck(current.skills, current.updates, targets);
-      return quiet
-        ? { ...current, updates, notice: progress(updates), check: { index: 0, scopes, running: true } }
-        : {
-            ...current,
-            updates,
-            phase: { type: 'busy' },
-            notice: 'Checking…',
-            logText: '',
-            check: { index: 0, scopes, running: true },
-          };
+      return { ...current, updates, notice: progress(updates), check: { running: true } };
     });
     const problems: string[] = [];
     // Scopes are independent, so they run together. Four at a time keeps the
     // network busy without spawning a `npx` per project all at once.
-    await mapPool(targets, 4, async (target, i) => {
+    await mapPool(targets, 4, async (target) => {
       if (!alive(job)) return;
-      setModel((current) => {
-        if (!current.check) return current;
-        const next = current.check.scopes.map((scope, at) => (at === i ? { ...scope, state: 'running' as const } : scope));
-        return { ...current, check: { ...current.check, index: i, scopes: next } };
-      });
       const args = buildCheckArgs(target);
       const cwd = projectCwd(target, homedir());
-      const header = `\n$ ${formatCommandLine(args, cwd)}\n`;
-      if (!quiet) noteChunk(job, header);
       // Upstream answers per source, so `↑ name` lines can land long before the
       // directory is done. Each one settles its row; the rest keep spinning.
       let rest = '';
@@ -290,7 +268,7 @@ function Shell(props: {
         signal,
         timeoutMs: 180_000,
         onChunk: (chunk) => {
-          if (!quiet) noteChunk(job, chunk);
+          if (!alive(job)) return;
           rest += chunk;
           const cut = rest.lastIndexOf('\n');
           if (cut < 0) return;
@@ -300,48 +278,19 @@ function Shell(props: {
           if (names.length === 0) return;
           setModel((current) => {
             const updates = markOutdated(current.skills, current.updates, target, names);
-            let check = current.check;
-            const scope = check?.scopes[i];
-            if (check && scope) {
-              const next = check.scopes.slice();
-              const added = names.filter((name) => !scope.outdated.includes(name));
-              next[i] = { ...scope, outdated: [...scope.outdated, ...added] };
-              check = { ...check, index: i, scopes: next };
-            }
-            return { ...current, updates, check, notice: quiet ? progress(updates) : current.notice };
+            return { ...current, updates, notice: progress(updates) };
           });
         },
       });
       if (!alive(job) || result.aborted) return;
-      let state: CheckScope['state'] = 'done';
-      let note: string | null = null;
       if (result.timedOut || (result.code !== 0 && result.code !== 1)) {
-        const message = firstLine(result.stderr) || `${cwd}: check failed`;
-        problems.push(message);
-        state = 'failed';
-        note = message;
+        problems.push(firstLine(result.stderr) || `${cwd}: check failed`);
       }
       const parsed = parseCheckOutput(result.stdout);
       setModel((current) => {
         // Everything this directory did not name is answered and current.
         const updates = applyCheck(current.skills, current.updates, target, parsed.outdated);
-        const next = current.check?.scopes.slice();
-        if (next) {
-          const scope = next[i];
-          if (scope) {
-            const outdated = scope.outdated.length > 0 ? scope.outdated : parsed.outdated;
-            next[i] = { ...scope, state, outdated, note };
-          }
-        }
-        const finished = next
-          ? next.filter((scope) => scope.state === 'done' || scope.state === 'failed').length
-          : (current.check?.index ?? 0);
-        return {
-          ...current,
-          updates,
-          check: current.check && next ? { ...current.check, index: finished, scopes: next } : current.check,
-          notice: quiet ? progress(updates) : current.notice,
-        };
+        return { ...current, updates, notice: progress(updates) };
       });
     });
     if (!alive(job)) return;
@@ -349,15 +298,12 @@ function Shell(props: {
       const outdated = Object.values(current.updates).filter((state) => state === 'outdated').length;
       const done =
         problems[0] ?? (outdated > 0 ? `${outdated} update${outdated === 1 ? '' : 's'} available` : 'Up to date');
-      const check = current.check ? { ...current.check, running: false } : current.check;
-      return quiet
-        ? {
-            ...current,
-            check,
-            // Only replace the line we wrote; anything the user did meanwhile wins.
-            notice: current.notice.startsWith('Checking updates') ? done : current.notice,
-          }
-        : { ...current, phase: { type: 'check' }, check, notice: done };
+      return {
+        ...current,
+        check: current.check ? { ...current.check, running: false } : current.check,
+        // Only replace the line we wrote; anything the user did meanwhile wins.
+        notice: current.notice.startsWith('Checking updates') ? done : current.notice,
+      };
     });
   };
 
@@ -711,7 +657,7 @@ function Shell(props: {
     if (props.restore || autoCheckRef.current) return;
     if (model.phase.type !== 'browse' || model.scan !== null || model.skills.length === 0) return;
     autoCheckRef.current = true;
-    void runCheck(model, { quiet: true });
+    void runCheck(model);
   }, [model]);
 
   /** Dev mode: hand the snapshot to the loader, which mounts a fresh app. */

@@ -81,8 +81,6 @@ export function reduceKey(model: AppModel, press: KeyPress): KeyResult {
       return browseKey(model, press);
     case 'filter':
       return filterKey(model, press);
-    case 'check':
-      return checkSummaryKey(model, press);
     case 'consistency':
       return consistencyPhaseKey(model, press);
     case 'conflict':
@@ -132,7 +130,10 @@ function browseKey(model: AppModel, press: KeyPress): KeyResult {
   if (input === 'F') return cycle(model, -1);
   if (input === '/') return none({ ...model, phase: { type: 'filter', before: model.query } });
   if (input === 'r') return busy(model, 'Refreshing…', { type: 'refresh' });
-  if (input === 'c') return busy(model, 'Checking…', { type: 'check' });
+  // The check keeps the list: every row spins in its gutter until its answer
+  // lands, and the footer counts them.
+  if (input === 'c') return { model: { ...model, notice: 'Checking…' }, effect: { type: 'check' } };
+  if (input === 'p') return { model, effect: { type: 'consistency-plan' } };
   if (input === 'u') return startUpdateOne(model);
   if (input === 'U') return startUpdateAll(model);
   if (input === ' ') return toggleMark(model);
@@ -204,15 +205,6 @@ function helpKey(model: AppModel, press: KeyPress): KeyResult {
   if (press.input === 'q') return quit(model);
   if (press.key.escape || press.key.return || press.input === '?') {
     return none({ ...model, phase: { type: 'browse' } });
-  }
-  return none(model);
-}
-
-function checkSummaryKey(model: AppModel, press: KeyPress): KeyResult {
-  if (press.input === 'q' || (press.key.ctrl && press.input === 'c')) return quit(model);
-  if (press.input === 'p') return { model, effect: { type: 'consistency-plan' } };
-  if (press.key.escape || press.key.return) {
-    return none({ ...model, phase: { type: 'browse' }, check: null });
   }
   return none(model);
 }

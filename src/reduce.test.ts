@@ -207,8 +207,8 @@ test('check, plan, conflict, apply, and coverage keys reach their effects', () =
   };
   const view: ConsistencyView = { plan, scopeLabel: 'project', include: [], choices: {}, index: 0 };
 
-  const check: AppModel = { ...model([promote, conflict]), phase: { type: 'check' } };
-  assert.equal(reduceKey(check, press('p')).effect.type, 'consistency-plan');
+  const browsed = model([promote, conflict]);
+  assert.equal(reduceKey(browsed, press('p')).effect.type, 'consistency-plan');
 
   const planModel: AppModel = { ...model([promote, conflict]), phase: { type: 'consistency', view } };
   const toggled = reduceKey(planModel, press(' '));

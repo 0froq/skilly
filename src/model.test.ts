@@ -68,7 +68,7 @@ test('a running check spins only for rows it still owes an answer', () => {
   const answered = row({ name: 'answered', scope: 'global' });
   const waiting = row({ name: 'waiting', scope: 'global' });
   const noSource = row({ name: 'no-source', scope: 'global', source: null });
-  const running = { check: { index: 0, scopes: [], running: true }, updates: { [answered.id]: 'current' as const } };
+  const running = { check: { running: true }, updates: { [answered.id]: 'current' as const } };
   assert.equal(checkPending(running, waiting), true);
   assert.equal(checkPending(running, answered), false, 'an answer stops the spinner');
   assert.equal(checkPending(running, noSource), false, 'no check will ever answer this row');
@@ -100,9 +100,9 @@ test('an arrow lands per source, not per directory', () => {
   const partial = markOutdated(skills, {}, target, ['demo']);
   assert.deepEqual(partial, { [demo.id]: 'outdated' });
   assert.equal(pendingCheckCount(skills, partial, [target]), 1, 'only `other` still waits');
-  assert.equal(checkPending({ check: { index: 0, scopes: [], running: true }, updates: partial }, other), true);
+  assert.equal(checkPending({ check: { running: true }, updates: partial }, other), true);
   assert.equal(
-    checkPending({ check: { index: 0, scopes: [], running: true }, updates: partial }, demo),
+    checkPending({ check: { running: true }, updates: partial }, demo),
     false,
     'the answered row drops its spinner at once',
   );
@@ -125,7 +125,7 @@ test('a fresh sweep forgets the answers it is about to ask again', () => {
 
   const cleared = clearCheck([global, project, untouched], updates, [{ global: true, projectPath: null }]);
   assert.deepEqual(cleared, { [project.id]: 'outdated', [untouched.id]: 'current' });
-  assert.equal(checkPending({ check: { index: 0, scopes: [], running: true }, updates: cleared }, global), true);
+  assert.equal(checkPending({ check: { running: true }, updates: cleared }, global), true);
   assert.equal(
     checkableRows([global, project, untouched], [{ global: true, projectPath: null }]).length,
     1,
