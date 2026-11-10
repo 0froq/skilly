@@ -282,9 +282,6 @@ p {
 .tr--active {
   background: var(--term-row);
   color: var(--term-row-fg);
-}
-
-.tr--header {
   font-weight: 700;
 }
 
