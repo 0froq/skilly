@@ -78,7 +78,6 @@ export type ScopeFilter = { kind: 'all' } | { kind: 'global' } | { kind: 'projec
 export type AddStep = 'source' | 'skill' | 'agents' | 'scope';
 
 export type Phase =
-  | { type: 'loading' }
   | { type: 'browse' }
   | { type: 'filter'; before: string }
   | { type: 'confirm-remove' }
@@ -187,7 +186,8 @@ export function skillId(scope: 'global' | 'project', projectPath: string | null,
 
 export function initialModel(configPath: string): AppModel {
   return {
-    phase: { type: 'loading' },
+    // The list is the first screen: it fills in as directories land.
+    phase: { type: 'browse' },
     configPath,
     globs: [],
     projects: [],

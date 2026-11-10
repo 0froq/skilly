@@ -52,11 +52,8 @@ export function Screen(props: ScreenProps) {
       return <ConfigScreen {...props} />;
     case 'add':
       return <AddScreen {...props} />;
-    case 'loading':
-      return <ScanScreen {...props} />;
     case 'busy':
-      if (props.model.check) return <CheckScreen {...props} />;
-      return props.model.scan ? <ScanScreen {...props} /> : <LogScreen {...props} />;
+      return props.model.check ? <CheckScreen {...props} /> : <LogScreen {...props} />;
     case 'check':
       return <CheckScreen {...props} />;
     case 'consistency':
@@ -395,25 +392,6 @@ function CoverageScreen(props: { model: AppModel; version: string; columns: numb
   );
 }
 
-function ScanScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
-  const spin = useSpinner();
-  const scan = props.model.scan;
-  const current = scan?.current ? shortenPath(scan.current) : '…';
-  const count = scan && scan.total > 0 ? `${scan.completed} / ${scan.total}` : null;
-  return (
-    <Frame {...props} title="Scanning">
-      <Text color={LIG.accent}>
-        {spin} {scan?.label ?? 'Scanning skills'}
-      </Text>
-      {count ? <Text> {count}</Text> : null}
-      <Text wrap="truncate"> {clipEnd(current, Math.max(8, props.columns - 4))}</Text>
-      <Text color="gray"> {scan?.found ?? 0} skills</Text>
-      <Text> </Text>
-      <Text color="gray">ctrl+c aborts</Text>
-    </Frame>
-  );
-}
-
 function LogScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
   const lines = tailLines(stripNpmNoise(props.model.logText), Math.max(4, props.rows - 5));
   const hint =
@@ -453,7 +431,8 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
   const listWidth = stacked ? columns : Math.max(28, Math.min(42, Math.floor(columns * 0.36)));
   const listHeight = stacked ? Math.max(4, Math.floor(bodyHeight * 0.5)) : bodyHeight;
   const visible = visibleSkills(model);
-  const spin = useSpinner(visible.some((skill) => checkPending(model, skill)));
+  const scanning = model.scan !== null;
+  const spin = useSpinner(scanning || visible.some((skill) => checkPending(model, skill)));
   const entry = selectedEntry(model);
   const selected = selectedSkill(model);
   const inner = Math.max(1, listHeight - 2);
@@ -478,7 +457,9 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
           flexDirection="column"
           paddingLeft={1}
         >
-          {windowRows.length === 0 ? <Text color="gray">No skills</Text> : null}
+          {windowRows.length === 0 ? (
+            <Text color="gray">{scanning ? `${spin} Scanning…` : 'No skills'}</Text>
+          ) : null}
           {windowRows.map((row) => {
             const focused = sameEntry(row, entry);
             const marker = focused ? '▌' : ' ';
@@ -549,7 +530,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
           )}
         </Box>
       </Box>
-      <Footer model={model} columns={columns} selected={selected} />
+      <Footer model={model} columns={columns} selected={selected} spin={spin} />
     </Box>
   );
 }
@@ -801,7 +782,7 @@ function updateSubject(model: AppModel, selected: SkillRow | null): string {
   return selected?.name ?? 'this skill';
 }
 
-function Footer(props: { model: AppModel; columns: number; selected: SkillRow | null }) {
+function Footer(props: { model: AppModel; columns: number; selected: SkillRow | null; spin: string }) {
   if (props.model.phase.type === 'confirm-remove') {
     return (
       <Box flexDirection="column">
@@ -823,6 +804,18 @@ function Footer(props: { model: AppModel; columns: number; selected: SkillRow | 
           </Text>
         ))}
       </Box>
+    );
+  }
+  const scan = props.model.scan;
+  if (scan) {
+    // The sweep reports itself in the footer, so nothing covers the list.
+    const count = scan.total > 0 ? ` ${scan.completed}/${scan.total}` : '';
+    const current = scan.current ? ` · ${shortenPath(scan.current)}` : '';
+    const found = scan.found > 0 ? ` · ${scan.found} skills` : '';
+    return (
+      <Text color="gray" wrap="truncate">
+        {clipEnd(`${props.spin} ${scan.label}${count}${current}${found}`, props.columns)}
+      </Text>
     );
   }
   let text = FOOTER;

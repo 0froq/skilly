@@ -42,10 +42,19 @@ interface Declarations {
   lockCode: string | null;
 }
 
-export async function refreshAll(
-  configFile: string,
-  hooks: Pick<RunSkillsOptions, 'signal'> & { onProgress?: (progress: ScanProgress) => void } = {},
-): Promise<RefreshResult> {
+/** One directory's rows, delivered while the rest of the sweep is still out. */
+export interface ScopeLanded {
+  global: boolean;
+  projectPath: string | null;
+  rows: SkillRow[];
+}
+
+export interface RefreshHooks extends Pick<RunSkillsOptions, 'signal'> {
+  onProgress?: (progress: ScanProgress) => void;
+  onScope?: (landed: ScopeLanded) => void;
+}
+
+export async function refreshAll(configFile: string, hooks: RefreshHooks = {}): Promise<RefreshResult> {
   const report = (progress: ScanProgress): void => {
     hooks.onProgress?.(progress);
   };
@@ -89,6 +98,7 @@ export async function refreshAll(
     found += outcome.skills.length;
     summaries.set(task.label, outcome.summary);
     reportList(task.label);
+    hooks.onScope?.({ global: task.global, projectPath: task.projectPath, rows: outcome.skills });
     return { task, aborted: false as const, outcome };
   });
 

@@ -283,7 +283,7 @@ const { App } = await import('./app.js');
 async function reload(snapshot: AppModel): Promise<void> {
   process.env.SKILLY_DEV_GEN = String(Date.now());
   const fresh = (await import('./app.js')) as typeof import('./app.js');
-  const phase = snapshot.phase.type === 'busy' || snapshot.phase.type === 'loading' ? { type: 'browse' as const } : snapshot.phase;
+  const phase = snapshot.phase.type === 'busy' ? { type: 'browse' as const } : snapshot.phase;
   instance.rerender(
     <fresh.App configPath={configPath} version={version} dev onReload={reload} restore={{ ...snapshot, phase }} />,
   );

@@ -15,6 +15,7 @@ import { performBatchRemoval, purgeSkillDirectory, replaceScopeSkills, withRemov
 import { performSync } from './sync.js';
 import {
   applyCheck,
+  compareSkills,
   initialModel,
   selectedSkills,
   withRefresh,
@@ -57,7 +58,10 @@ function Shell(props: {
   const { exit } = useApp();
   const { stdout } = useStdout();
   const [model, setModel] = useState<AppModel>(() =>
-    props.restore ? { ...props.restore, notice: 'UI reloaded · scan kept' } : initialModel(props.configPath),
+    props.restore
+      ? // A reload mid-sweep cannot resume it: drop the progress, keep the rows.
+        { ...props.restore, scan: null, notice: 'UI reloaded · scan kept' }
+      : initialModel(props.configPath),
   );
   const [size, setSize] = useState(() => terminalSize(stdout));
   const modelRef = useRef(model);
@@ -83,10 +87,29 @@ function Shell(props: {
     setModel((current) => ({ ...current, logText: appendLog(current.logText, cleaned) }));
   };
 
+  /**
+   * Rows land per directory, so the list grows while the rest of the sweep is
+   * still running instead of waiting behind a full screen of progress.
+   */
+  const mergeScope = (landed: { global: boolean; projectPath: string | null; rows: readonly SkillRow[] }): void => {
+    const scope = landed.global ? 'global' : 'project';
+    setModel((current) => ({
+      ...current,
+      skills: [
+        ...current.skills.filter((row) => row.scope !== scope || row.projectPath !== landed.projectPath),
+        ...landed.rows,
+      ].sort(compareSkills),
+    }));
+  };
+
   const finishRefresh = async (job: number, signal: AbortSignal, prefix: string | null): Promise<void> => {
     if (!alive(job)) return;
     const data = await refreshAll(props.configPath, {
       signal,
+      onScope: (landed) => {
+        if (!alive(job)) return;
+        mergeScope(landed);
+      },
       onProgress: (scan) => {
         if (!alive(job)) return;
         const notice = scan.total > 0 ? `${scan.label} ${scan.completed}/${scan.total}` : scan.label;
@@ -106,11 +129,13 @@ function Shell(props: {
 
   const runRefresh = async (): Promise<void> => {
     const { job, signal } = begin();
+    // Keep the list on screen: rows replace themselves as each directory lands.
     setModel((current) => ({
       ...current,
-      phase: { type: 'busy' },
+      phase: { type: 'browse' },
       notice: 'Scanning…',
       logText: '',
+      check: null,
       scan: { label: 'Finding projects', completed: 0, total: 0, current: '', found: 0 },
     }));
     await finishRefresh(job, signal, null);
@@ -173,7 +198,7 @@ function Shell(props: {
           const saved = begin();
           setModel((current) => ({
             ...current,
-            phase: { type: 'busy' },
+            phase: { type: 'browse' },
             notice: 'Scanning…',
             logText: '',
             scan: { label: 'Finding projects', completed: 0, total: 0, current: '', found: 0 },

@@ -75,7 +75,6 @@ const ADD_STEPS: readonly AddStep[] = ['source', 'skill', 'agents', 'scope'];
 
 export function reduceKey(model: AppModel, press: KeyPress): KeyResult {
   switch (model.phase.type) {
-    case 'loading':
     case 'busy':
       return lockedKey(model, press);
     case 'browse':
