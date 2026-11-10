@@ -7,7 +7,7 @@ const slots = [
   ['section', 'row sits in the open directory', 'left bar, dim'],
   ['update', 'current / outdated / not checked / checking', '↑ in the left gutter, yellow when the update asks first, a spinner until the check answers'],
   ['health', 'not installed / dirty / unknown / fine', 'name colour'],
-  ['git', '?? / !! / A / M / MM / D / clean', 'detail pane'],
+  ['git', '?? / !! / A / M / MM / D / clean', 'a two-cell mark at the row end when a tracked path drifted, plus a detail line'],
   ['agents', 'which agents link here', 'detail pane'],
   ['lock', 'committed / modified / untracked / ignored / global', 'section header mark, plus a detail line'],
   ['lock in git', 'committed or not, clean or not', 'header mark glyph + colour; a committed lock makes an update ask first'],
@@ -43,19 +43,19 @@ const slots = [
       <figure class="term" style="margin-top: 18px">
         <div class="term-body">
           <div class="tr tr--header tr--active">
-            <span class="bar bar--focus">▌</span><span>~/.claude/skills 🔒</span><span class="c-dim"> (global)</span>
+            <span class="bar bar--focus">▌</span><span>~/.claude/skills 🔒</span><span class="c-dim"> (global)</span><span class="git">   </span>
           </div>
           <div class="tr tr--active">
-            <span class="bar bar--focus">▌</span><span class="gutter">    </span><span class="name">writing-plans</span>
+            <span class="bar bar--focus">▌</span><span class="gutter">    </span><span class="name">writing-plans</span><span class="git">   </span>
           </div>
-          <div class="tr"><span class="bar bar--section">▌</span><span class="gutter">    </span><span class="name">brainstorming</span></div>
-          <div class="tr"><span class="bar"> </span><span class="gutter">   ↑</span><span class="name">outdated-copy</span></div>
-          <div class="tr"><span class="bar"> </span><span class="gutter">   ⠋</span><span class="name">still-checking</span></div>
-          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name">plain install</span></div>
-          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-red">declared-not-installed</span></div>
-          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-yellow">modified-in-git</span></div>
-          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-gray">git-said-nothing</span></div>
-          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-dim">marked, cursor elsewhere</span></div>
+          <div class="tr"><span class="bar bar--section">▌</span><span class="gutter">    </span><span class="name">brainstorming</span><span class="git">   </span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">   ↑</span><span class="name">outdated-copy</span><span class="git">   </span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">   ⠋</span><span class="name">still-checking</span><span class="git">   </span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name">plain install</span><span class="git">   </span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-red">declared-not-installed</span><span class="git">   </span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-yellow">modified-in-git</span><span class="git"> M</span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-gray">git-said-nothing</span><span class="git">   </span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-dim">marked, cursor elsewhere</span><span class="git">   </span></div>
         </div>
       </figure>
 
@@ -69,9 +69,12 @@ const slots = [
         broken ones findable in a list of thirty.
       </p>
       <p>
-        Everything else that used to be colour moved to the detail pane: git class, agent links, lock
+        Everything else that used to be colour moved to the detail pane: agent links, lock
         state, and what declares the skill at all (<code>package.json</code>, or the lock alone), one
-        line per fact. The list keeps no column for any of it. A package skill that is installed is a
+        line per fact. Git class is the one exception: a path git already tracks and now sees drift
+        prints its porcelain code in the two cell slot at the row end, while <code>??</code> and
+        <code>!!</code> stay silent, because an install path that was never committed is the
+        expected state. A package skill that is installed is a
         symlink and a lock-only skill is a copied directory, so a <code>layout</code> line would repeat
         what the pane already implies, and it does not exist.
       </p>

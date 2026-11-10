@@ -304,8 +304,17 @@ p {
 }
 
 .name {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The fixed slot for the row-end git mark, so names end on the same column. */
+.git {
+  flex: none;
+  width: 3ch;
+  white-space: pre;
+  color: var(--term-dim);
 }
 
 /* The fixed cell for the update arrow, so names line up with or without one. */

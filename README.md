@@ -76,7 +76,7 @@ project_globs = ["~/code/0froq/**"]
 | 字色 | 黄 | `workspace=dirty`，工作区有未提交改动 |
 | 字色 | 灰 | git 判断不了（不在任何仓库里等） |
 
-健康的行没有颜色，这样一屏里出问题的行才找得出来。声明来源（`package.json` / `skills-lock.json`）、git 分类、lock 自己的 git 码、agent 链接、lock 归属都在详情页各占一行。列表里不占列：装过的包必然是 symlink，canonical 目录必然是 `skills add` 装进来的，路径没了本来就是红行。
+健康的行没有颜色，这样一屏里出问题的行才找得出来。声明来源（`package.json` / `skills-lock.json`）、git 分类、lock 自己的 git 码、agent 链接、lock 归属都在详情页各占一行。列表里不占列：装过的包必然是 symlink，canonical 目录必然是 `skills add` 装进来的，路径没了本来就是红行。唯一上行的是行末那两格 git 标记，见下。
 
 依赖扫描从项目根开始。monorepo 里技能只挂在子包依赖上时，要 `skills-npm.config.ts` 里写 `recursive: true` 才会跟着扫，`S` 也会带同样的 `-r` 给 `experimental_sync`。
 
@@ -91,6 +91,8 @@ project_globs = ["~/code/0froq/**"]
 | `🔒` 正文色 | `global` 的锁不属于任何仓库，没有提交状态可说 |
 
 详情页的 `lock` 行直接印 git 自己的 porcelain 码（`??`、`!!`、`M`、`clean`、`—`），和 `git` 行同一种写法。
+
+行末留了固定的两格 git 标记，只标 git 已经在追踪、但现在有改动的路径，直接印 porcelain 码（`M`、`MM`、`UU`）。`??` 和 `!!` 一律不标：技能目录没进仓库是设计预期，只有 `skills-lock.json` 该进仓库，把常态标出来只会变成噪音。两格是固定的，所以无论有没有标记，名字都收在同一列。
 
 进 TUI 时跟列表同时开工查更新（发现目录就查，不等列表跑完；每个 scope 查完就落到行上，没答案的行详情页写 `checking…`），`c` 是手动重查，`u` / `U` 更新；更新需要来源，且不会改写提交在 HEAD 里的 lock。`d` 对任何行都可用：删除已提交的路径会改到仓库，删除 package 行会动到依赖装下来的副本，所以确认框会把这两种情况直接写出来，而不是拒绝操作。
 

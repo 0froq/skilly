@@ -288,11 +288,16 @@ recorded, `dropped` = decided against.
   - Update state is a `↑` in the list's left gutter (column five, where the
     dropped `P`/`L` glyphs used to sit), not a colour. A row keeps one empty
     cell there when it is current, so names line up.
-  - Git state never reaches the list. The detail pane shows one `git` line in
-    git's own vocabulary: the porcelain code as `git status` prints it (`??`
-    untracked, `!!` ignored, `A`, `M`, `MM`, `D`), `clean` when the path is
-    committed and unchanged, `—` when git said nothing about it. No skilly word
-    for any of it, and a read-only note when the path is committed.
+  - Git state reaches the list as a mark, never as a colour: a path git already
+    tracks and now sees drift prints its porcelain code at the end of the row
+    (`M`, `MM`, `UU`). Untracked (`??`) and ignored (`!!`) stay silent, because
+    an install path that is not committed is the expected state (C9) and marking
+    it would turn the normal case into noise. The mark keeps a fixed two-cell
+    slot, so every name ends on the same column whether the row has a code or
+    not. The detail pane still spells one `git` line in the same vocabulary:
+    the code as `git status` prints it, `clean` when the path is committed and
+    unchanged, `—` when git said nothing about it. No skilly word for any of it,
+    and a read-only note when the path is committed.
 - **E3 (settled).** `statusMark()` and `declaredGlyph()` are both gone from
   `groups.ts` / `views.ts` with their tests. The section mark (`🔒` / `🔓`) comes
   from `lockGlyph()` and is a separate channel.
