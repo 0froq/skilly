@@ -79,11 +79,15 @@ recorded, `dropped` = decided against.
   (C4). Reading it fresh is the same rule as C10, so there is no `lockSource`
   field. `skills-npm.config.ts` is no longer a signal: pulls.review carries one
   while the `skills-npm` package is not even installed.
-- **B3 (settled, restated).** Update is gated by two things. First, a `source`
-  must exist, otherwise there is nothing to pull from. Second, updating rewrites
-  the lock, and the lock is where the upstream version is pinned, so a project
-  row whose lock is in HEAD gets no update entry. A global row keeps it, since
-  that lock lives outside every repo (A1b).
+- **B3 (settled, restated again).** Update is gated by one thing: a `source`
+  must exist, otherwise there is nothing to pull from. The second gate is gone.
+  A project row whose lock is in HEAD used to get no update entry at all, and
+  that filter also threw the row's check answer away, so upstream said
+  `has an update` while the row said `not checked`. Now every row keeps its
+  arrow, the arrow on such a row is yellow, and `u` / `U` ask one question
+  before they run: the install rewrites `skills-lock.json`, a file git tracks,
+  so the run ends with a lock change the user commits or restores. A global row
+  asks nothing, since that lock lives outside every repo (A1b).
 - **B4 (settled).** A lock that exists only in the working tree is not a
   declaration. `ghfs` is the exact case: `lockWs=y lockHead=-`. Its rows are
   declared by `package.json`, and the untracked lock is what preflight restores
@@ -309,8 +313,8 @@ recorded, `dropped` = decided against.
     to 82s, first arrows unchanged at ~12s.
   - A checkable row with no answer yet says `checking…` in the detail pane
     (`CheckState.running`), so an empty result never reads as `not checked`. A
-    frozen row keeps saying `not checked · frozen: …`, because no check will
-    ever answer it.
+    row with no source keeps saying `not checked · frozen: no upstream source`,
+    because no check will ever answer it.
 
 - **E5 (settled).** The cursor row is LiG's highlight pair, one per background:
   `#272622` on `#f4f2ec` for dark, `#e4e2dc` on `#2f2e2a` for light. That is the

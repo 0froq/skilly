@@ -5,12 +5,12 @@ const slots = [
   ['cursor', 'exactly one row', 'left bar, terminal green'],
   ['marked', 'on or off', 'left bar, dim'],
   ['section', 'row sits in the open directory', 'left bar, dim'],
-  ['update', 'current / outdated / not checked', '↑ in the left gutter'],
+  ['update', 'current / outdated / not checked', '↑ in the left gutter, yellow when the update asks first'],
   ['health', 'not installed / dirty / unknown / fine', 'name colour'],
   ['git', '?? / !! / A / M / MM / D / clean', 'detail pane'],
   ['agents', 'which agents link here', 'detail pane'],
   ['lock', 'committed / modified / untracked / ignored / global', 'section header mark, plus a detail line'],
-  ['lock in git', 'committed or not, clean or not', 'header mark glyph + colour, and it blocks updates'],
+  ['lock in git', 'committed or not, clean or not', 'header mark glyph + colour; a committed lock makes an update ask first'],
 ] as const
 </script>
 
