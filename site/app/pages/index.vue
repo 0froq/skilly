@@ -44,6 +44,7 @@ useHead({ title: 'skilly' })
       <li><span class="swatch c-green">▌</span>left bar: the cursor</li>
       <li><span class="swatch c-dim">▌</span>left bar, dim: marked, or inside the current directory</li>
       <li><span class="swatch">↑</span>upstream has a newer version</li>
+      <li><span class="swatch">⠋</span>the check has not answered this row yet</li>
       <li><span class="swatch c-red">■</span>red: declared but not installed</li>
       <li><span class="swatch c-yellow">■</span>yellow: modified in git</li>
       <li><span class="swatch c-gray">■</span>gray: git could not tell</li>

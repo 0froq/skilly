@@ -311,10 +311,16 @@ recorded, `dropped` = decided against.
   - Scopes run four at a time (`mapPool`). They are independent, and sequential
     `npx skills check` calls were the whole cost: the same sweep went from 142s
     to 82s, first arrows unchanged at ~12s.
-  - A checkable row with no answer yet says `checking…` in the detail pane
-    (`CheckState.running`), so an empty result never reads as `not checked`. A
-    row with no source keeps saying `not checked · frozen: no upstream source`,
-    because no check will ever answer it.
+  - A checkable row with no answer yet shows it in two places: `checking…` in
+    the detail pane, and a spinner in the list's update gutter. Both read the
+    same predicate (`checkPending`), so the list and the detail pane can never
+    disagree about which rows the sweep still owes an answer. The gutter keeps
+    one meaning per state: `↑` when there is an answer, a spinner while there
+    is none, blank once the answer is "current". A row with no source shows
+    neither, because no check will ever answer it.
+  - The spinner ticks only while such a row exists (`useSpinner(active)`), so an
+    idle list repaints nothing: a measured post-check second produced 0 bytes of
+    output.
 
 - **E5 (settled).** The cursor row is LiG's highlight pair, one per background:
   `#272622` on `#f4f2ec` for dark, `#e4e2dc` on `#2f2e2a` for light. That is the

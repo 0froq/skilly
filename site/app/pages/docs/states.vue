@@ -5,7 +5,7 @@ const slots = [
   ['cursor', 'exactly one row', 'left bar, terminal green'],
   ['marked', 'on or off', 'left bar, dim'],
   ['section', 'row sits in the open directory', 'left bar, dim'],
-  ['update', 'current / outdated / not checked', '↑ in the left gutter, yellow when the update asks first'],
+  ['update', 'current / outdated / not checked / checking', '↑ in the left gutter, yellow when the update asks first, a spinner until the check answers'],
   ['health', 'not installed / dirty / unknown / fine', 'name colour'],
   ['git', '?? / !! / A / M / MM / D / clean', 'detail pane'],
   ['agents', 'which agents link here', 'detail pane'],
@@ -50,6 +50,7 @@ const slots = [
           </div>
           <div class="tr"><span class="bar bar--section">▌</span><span class="gutter">    </span><span class="name">brainstorming</span></div>
           <div class="tr"><span class="bar"> </span><span class="gutter">   ↑</span><span class="name">outdated-copy</span></div>
+          <div class="tr"><span class="bar"> </span><span class="gutter">   ⠋</span><span class="name">still-checking</span></div>
           <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name">plain install</span></div>
           <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-red">declared-not-installed</span></div>
           <div class="tr"><span class="bar"> </span><span class="gutter">    </span><span class="name c-yellow">modified-in-git</span></div>
