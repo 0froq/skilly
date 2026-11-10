@@ -617,7 +617,7 @@ function SkillLine(props: {
   const bar = props.selected || props.marked || props.inSection ? '▌' : ' ';
   const barColor = props.selected ? LIG.accent : props.marked || props.inSection ? CURRENT.bar : undefined;
   return (
-    <Text wrap="truncate" backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
+    <Text wrap="truncate" bold={props.selected} backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
       <Text color={barColor}>{bar}</Text>
       {body}
     </Text>

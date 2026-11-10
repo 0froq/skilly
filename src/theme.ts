@@ -38,7 +38,11 @@ const LIGHT = {
   current: { bg: '#e4e2dc', fg: '#2f2e2a', bar: '#cccac5' },
 } as const;
 
-/** Set by `cli.tsx` from `detectTheme()` (or `SKILLY_THEME`) before the app loads. */
+/**
+ * Set by `cli.tsx` from `detectTheme()` (or `SKILLY_THEME`) before the app loads.
+ * The cursor row is LiG's `fg+` on `bg+`, the pair fzf paints its current line
+ * with, plus the bold fzf gives `fg+` (`--bold` defaults to true).
+ */
 const THEME: TerminalBackground = process.env.SKILLY_THEME === 'light' ? 'light' : 'dark';
 
 export const LIG = THEME === 'light' ? LIGHT.lig : DARK.lig;
