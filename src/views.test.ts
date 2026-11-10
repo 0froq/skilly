@@ -27,6 +27,7 @@ function row(overrides: Partial<SkillRow> & Pick<SkillRow, 'name' | 'scope'>): S
     layout: { kind: 'directory', target: null, canonical: true },
     blurb: null,
     lockInHead: false,
+    lockCode: null,
     gitCode: null,
     workspace: 'unknown',
     ...overrides,
@@ -64,8 +65,8 @@ test('the update line names what a check would say and why an update is frozen',
     'not checked · frozen: the lock is committed in HEAD',
   );
   assert.equal(
-    updateDetail(row({ ...base, lockInHead: true, lockState: 'working' }), undefined),
-    'not checked · frozen: the project has a lock file',
+    updateDetail(row({ ...base, lockInHead: true, lockState: 'modified' }), undefined),
+    'not checked · frozen: the lock is committed in HEAD',
   );
 });
 

@@ -42,14 +42,14 @@ export function updateMark(outdated: boolean): string {
  * refused (A1, A3). The lock that git already tracks stays frozen.
  */
 export function updateDetail(
-  skill: Pick<SkillRow, 'source' | 'scope' | 'lockInHead' | 'lockState'>,
+  skill: Pick<SkillRow, 'source' | 'scope' | 'lockInHead'>,
   state: UpdateState | undefined,
   options: { checking?: boolean } = {},
 ): string {
   const frozen = !skill.source
     ? 'frozen: no upstream source'
     : skill.scope !== 'global' && skill.lockInHead
-      ? `frozen: ${skill.lockState === 'working' ? 'the project has a lock file' : 'the lock is committed in HEAD'}`
+      ? 'frozen: the lock is committed in HEAD'
       : null;
   const label =
     state === 'outdated'

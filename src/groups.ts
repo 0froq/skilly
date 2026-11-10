@@ -1,12 +1,14 @@
-import type { SkillRow } from './model.js';
+import type { LockState, SkillRow } from './model.js';
 import { shortenPath } from './text.js';
 
 export interface SkillHeader {
   kind: 'header';
   id: string;
   label: string;
-  /** Lock state of the directory. Kept off `label` so truncation can spare it. */
+  /** Mark for the directory's lock. Kept off `label` so truncation can spare it. */
   lock: string;
+  /** Colour for that mark: green committed, yellow not committed yet, gray git will not take it. */
+  lockColor: string | undefined;
 }
 
 export interface SkillItem {
@@ -22,11 +24,24 @@ export function sectionLabel(skill: SkillRow, home?: string): string {
   return skill.projectPath ? shortenPath(skill.projectPath, home) : 'project';
 }
 
-/** E2: a closed lock is committed, an open one lives only in the working tree. */
-export function lockGlyph(state: SkillRow['lockState']): string {
-  if (state === 'committed') return '🔒';
-  if (state === 'working') return '🔓';
+/** E2: a closed lock is in HEAD, an open one has not been added to git. */
+export function lockGlyph(state: LockState | undefined): string {
+  if (state === 'untracked' || state === 'ignored') return '🔓';
+  if (state) return '🔒';
   return '';
+}
+
+/**
+ * E2: the mark's colour says how far the lock is from HEAD, not how healthy the
+ * row is. Green is committed and clean, yellow is anything still to be added or
+ * committed, gray is a lock git will not take, and `global` keeps the terminal's
+ * own ink because no repo owns it.
+ */
+export function lockColor(state: LockState | undefined): string | undefined {
+  if (state === 'committed') return 'green';
+  if (state === 'modified' || state === 'untracked') return 'yellow';
+  if (state === 'ignored') return 'gray';
+  return undefined;
 }
 
 export function groupSkills(skills: readonly SkillRow[], home?: string): SkillListEntry[] {
@@ -42,6 +57,7 @@ export function groupSkills(skills: readonly SkillRow[], home?: string): SkillLi
         id: `header:${key}`,
         label: sectionLabel(skill, home),
         lock: lockGlyph(skill.lockState),
+        lockColor: lockColor(skill.lockState),
       });
       previous = key;
     }

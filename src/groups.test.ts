@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupSkills, listWindow, lockGlyph, sectionLabel, sectionSkills } from './groups.js';
+import { groupSkills, listWindow, lockColor, lockGlyph, sectionLabel, sectionSkills } from './groups.js';
 import { skillId, type SkillRow } from './model.js';
 
 function row(name: string, scope: 'global' | 'project', projectPath: string | null, status: SkillRow['status'] = 'tracked'): SkillRow {
@@ -18,6 +18,7 @@ function row(name: string, scope: 'global' | 'project', projectPath: string | nu
     layout: { kind: 'directory', target: null, canonical: false },
     blurb: null,
     lockInHead: false,
+    lockCode: null,
     gitCode: null,
     workspace: 'unknown',
   };
@@ -51,13 +52,23 @@ test('the section header carries the lock state (E2)', () => {
   const committed = row('alpha', 'project', '/work/app');
   committed.lockState = 'committed';
   const working = row('beta', 'project', '/work/other');
-  working.lockState = 'working';
+  working.lockState = 'untracked';
   const none = row('gamma', 'project', '/work/plain');
   assert.equal(sectionLabel(committed, '/work'), '~/app');
   assert.equal(sectionLabel(working, '/work'), '~/other');
   assert.equal(sectionLabel(none, '/work'), '~/plain');
   assert.equal(lockGlyph('committed'), '🔒');
-  assert.equal(lockGlyph('working'), '🔓');
+  assert.equal(lockGlyph('modified'), '🔒');
+  assert.equal(lockGlyph('untracked'), '🔓');
+  assert.equal(lockGlyph('ignored'), '🔓');
+  assert.equal(lockGlyph('global'), '🔒');
+  assert.equal(lockGlyph(undefined), '');
+  assert.equal(lockColor('committed'), 'green');
+  assert.equal(lockColor('modified'), 'yellow');
+  assert.equal(lockColor('untracked'), 'yellow');
+  assert.equal(lockColor('ignored'), 'gray');
+  assert.equal(lockColor('global'), undefined);
+  assert.equal(lockColor(undefined), undefined);
   assert.equal(lockGlyph(undefined), '');
 });
 

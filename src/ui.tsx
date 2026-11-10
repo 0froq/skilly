@@ -84,7 +84,7 @@ function HelpScreen(props: ScreenProps) {
       <Text> </Text>
       {KEY_HELP.map((item) => (
         <Text key={item.keys}>
-          <Text color={LIG.accent}>{item.keys.padEnd(10)}</Text>
+          <Text color={LIG.accent}>{padTo(item.keys, 11)}</Text>
           {item.label}
         </Text>
       ))}
@@ -98,7 +98,7 @@ function HelpScreen(props: ScreenProps) {
       <Text color="gray">marks</Text>
       {MARK_HELP.map((item) => (
         <Text key={item.keys}>
-          <Text color={LIG.accent}>{item.keys.padEnd(10)}</Text>
+          <Text color={LIG.accent}>{padTo(item.keys, 11)}</Text>
           {item.label}
         </Text>
       ))}
@@ -473,6 +473,8 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
             if (row.kind === 'header') {
               const lockText = row.lock ? ` ${row.lock}` : '';
               const lockCells = displayWidth(lockText);
+              const label = ` ${clipEnd(row.label, lineWidth - 3 - lockCells)}`;
+              const fill = focused ? Math.max(0, lineWidth - 1 - displayWidth(label) - lockCells) : 0;
               return (
                 <Text
                   key={row.id}
@@ -482,7 +484,9 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
                   backgroundColor={focused ? CURRENT.bg : undefined}
                 >
                   {focused ? <Text color={CURRENT.fg}>{marker}</Text> : marker}
-                  {padTo(` ${clipEnd(row.label, lineWidth - 3 - lockCells)}${lockText}`, focused ? lineWidth - 1 : 0)}
+                  {label}
+                  <Text color={row.lockColor ?? LIG.plain}>{lockText}</Text>
+                  {fill > 0 ? ' '.repeat(fill) : ''}
                 </Text>
               );
             }
@@ -557,6 +561,10 @@ function SectionDetail(props: { label: string; skills: SkillRow[]; rows: number;
       <Text wrap="truncate">
         <Text color="gray">{'package  '}</Text>
         {declared('package')}
+      </Text>
+      <Text wrap="truncate">
+        <Text color="gray">{'lock     '}</Text>
+        {gitCodeLabel({ gitCode: props.skills[0]?.lockCode ?? null })}
       </Text>
       <Text wrap="truncate">
         <Text color="gray">{'git      '}</Text>

@@ -24,6 +24,17 @@ export function classifyDeclaredBy(options: {
   return undefined;
 }
 
+/**
+ * Where a scope's `skills-lock.json` sits in git, for the section header mark.
+ * - `committed`: tracked and clean, so the pin is in HEAD
+ * - `modified`: in HEAD, with a change in the worktree
+ * - `untracked`: on disk, not added yet
+ * - `ignored`: git will not take it, which is also what a project with no repo
+ *   at all looks like
+ * - `global`: the lock lives outside every repo
+ */
+export type LockState = 'committed' | 'modified' | 'untracked' | 'ignored' | 'global';
+
 export interface SkillRow {
   id: string;
   name: string;
@@ -40,10 +51,15 @@ export interface SkillRow {
   /** What declares the install: a package dependency or the lock. Absent means none. */
   declaredBy?: DeclaredBy;
   /**
-   * Where the scope's skills-lock.json lives, for the section header (E2).
-   * Absent means the project has no lock; global rows always omit it.
+   * Where the scope's `skills-lock.json` sits in git, for the section header
+   * mark (E2). Absent means there is no lock to show.
    */
-  lockState?: 'committed' | 'working';
+  lockState?: LockState;
+  /**
+   * Git's porcelain code for the lock file itself, printed as is in the section
+   * detail. `null` when the lock is outside every repo, or absent.
+   */
+  lockCode: string | null;
   /**
    * The project's `skills-lock.json` exists in HEAD, so an update would rewrite
    * a pin someone committed. Global rows read a lock outside every repo (A1b).

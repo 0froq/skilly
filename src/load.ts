@@ -12,6 +12,7 @@ import {
   compareSkills,
   skillId,
   type DeclaredBy,
+  type LockState,
   type RefreshResult,
   type ScanProgress,
   type SkillRow,
@@ -35,8 +36,10 @@ interface Declarations {
   lockNames: ReadonlySet<string> | null;
   /** True when that lock is committed in HEAD, so an update would rewrite the pin. */
   lockInHead: boolean;
-  /** Where the project lock lives for the section header (E2); global rows omit it. */
-  lockState?: 'committed' | 'working';
+  /** Where the project lock sits in git, for the section header mark (E2). */
+  lockState?: LockState;
+  /** Porcelain code for the lock file itself, for the section detail. */
+  lockCode: string | null;
 }
 
 export async function refreshAll(
@@ -235,20 +238,44 @@ export function uninstalledDeclarations(
  * global `~/.agents/.skill-lock.json`, which sits outside every repo (A1b).
  */
 async function readDeclarations(task: ListTask, git: ProjectGit | null): Promise<Declarations> {
-  if (task.global) return { lockNames: await readGlobalLockSkills(), lockInHead: false };
+  if (task.global) {
+    const lockNames = await readGlobalLockSkills();
+    return { lockNames, lockInHead: false, lockState: lockNames === null ? undefined : 'global', lockCode: null };
+  }
   const lockNames = git?.headLock ?? null;
-  return { lockNames, lockInHead: lockNames !== null, lockState: await readLockState(task, git) };
+  const lock = await readLockState(task, git);
+  return { lockNames, lockInHead: lockNames !== null, lockState: lock.state, lockCode: lock.code };
 }
 
-/** A project lock in HEAD, one that only exists on disk, or none at all (E2). */
-async function readLockState(task: ListTask, git: ProjectGit | null): Promise<'committed' | 'working' | undefined> {
-  if (git && git.headLock !== null) return 'committed';
-  if (!task.projectPath) return undefined;
-  try {
-    await stat(join(task.projectPath, 'skills-lock.json'));
-    return 'working';
-  } catch {
-    return undefined;
+/**
+ * Where the lock sits in git (E2). A project with no repo and a lock on disk
+ * reads as `ignored`: git will not take it either way, and there is no `add`
+ * step to talk about.
+ */
+async function readLockState(
+  task: ListTask,
+  git: ProjectGit | null,
+): Promise<{ state?: LockState; code: string | null }> {
+  if (!task.projectPath) return { code: null };
+  if (git === null) {
+    const onDisk = await stat(join(task.projectPath, 'skills-lock.json')).then(
+      () => true,
+      () => false,
+    );
+    return onDisk ? { state: 'ignored', code: null } : { code: null };
+  }
+  const path = classifyPath('skills-lock.json', git);
+  switch (path.workspace) {
+    case 'tracked':
+      return { state: 'committed', code: path.code };
+    case 'dirty':
+      return { state: 'modified', code: path.code };
+    case 'visible':
+      return { state: 'untracked', code: path.code };
+    case 'ignored':
+      return { state: 'ignored', code: path.code };
+    default:
+      return { code: null };
   }
 }
 
@@ -304,6 +331,7 @@ async function toRow(
     declaredBy,
     lockInHead: declarations.lockInHead,
     lockState: declarations.lockState,
+    lockCode: declarations.lockCode,
     workspace: state?.workspace ?? 'unknown',
     gitCode: state?.code ?? null,
   };

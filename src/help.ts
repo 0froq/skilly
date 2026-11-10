@@ -32,8 +32,10 @@ export const FOOTER =
 
 /** Meaning of the row colours, update mark and section lock marks (E2). */
 export const MARK_HELP: readonly KeyHelp[] = [
-  { keys: '🔒', label: 'section lock is committed in HEAD' },
-  { keys: '🔓', label: 'section lock exists only in the working tree' },
+  { keys: '🔒 green', label: 'section lock is committed in HEAD, worktree agrees' },
+  { keys: '🔒 yellow', label: 'section lock is committed in HEAD, worktree differs' },
+  { keys: '🔓 yellow', label: 'section lock has not been added to git yet' },
+  { keys: '🔓 gray', label: 'section lock ignored by git, or outside any repo' },
   { keys: 'red', label: 'declared, not installed: in the lock or in a dependency' },
   { keys: 'yellow', label: 'dirty: uncommitted changes in the working tree' },
   { keys: 'gray', label: 'unknown: git could not tell' },

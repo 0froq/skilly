@@ -9,6 +9,9 @@
  * `selection-background` in the Ghostty theme (#272622 dark, #e4e2dc light) and
  * `bg+` in fzf, the same pair. `bar` is one step quieter, LiG's border colour,
  * for the space mark and the open section.
+ *
+ * `plain` is LiG's foreground, for text that has to sit inside a green line
+ * without becoming green (the global lock mark).
  */
 import type { TerminalBackground } from './termbg.js';
 
@@ -21,6 +24,7 @@ const DARK = {
     type: 'blueBright',
     action: '#e6964f',
     strong: 'whiteBright',
+    plain: '#b9b7b2',
   },
   current: { bg: '#272622', fg: '#f4f2ec', bar: '#2f2e2a' },
 } as const;
@@ -34,6 +38,7 @@ const LIGHT = {
     type: 'blue',
     action: '#cc7200',
     strong: 'whiteBright',
+    plain: '#5f5d59',
   },
   current: { bg: '#e4e2dc', fg: '#2f2e2a', bar: '#cccac5' },
 } as const;
