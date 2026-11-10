@@ -355,6 +355,19 @@ recorded, `dropped` = decided against.
     stdin as closed input and exits the app, so pausing after the query looked
     like skilly quitting on its own.
 
+- **E6 (settled).** The list is the first screen, including the first run. There
+  is no scan screen and no `loading` phase: the app mounts on `browse` with an
+  empty list and fills in one directory at a time. `refreshAll` hands each
+  scope's rows to `onScope` as the task finishes (three at a time), so the
+  global rows and their arrows appear while the project scopes are still out.
+  Progress lives in the footer, `⠋ Listing skills 3/12 · ~/code/x`, using the
+  same spinner as the update gutter, and the empty list says `⠋ Scanning…`
+  rather than `No skills`, so "nothing found yet" never reads as "nothing
+  found". The footer line replaces the key hints only while the sweep runs, so
+  the list is never covered and never loses its place. `withRefresh` still
+  commits the final state once at the end: rows, projects, notes, log, and
+  `scan: null`.
+
 ## F. Notes
 
 - **F1 (settled).** A hook may block, never mutate.
