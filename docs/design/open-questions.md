@@ -315,6 +315,9 @@ recorded, `dropped` = decided against.
   LiG keeps the highlight outside the 16- and 256-colour palettes: fzf's built-in
   256 themes (236 on 254 dark, 251 on 237 light) are not what this terminal
   shows, which is what made the first attempt look wrong in light mode.
+  The row's ink is `fg+` and bold: fzf boldifies `fg+` (`--bold` defaults
+  to true, `InitTheme`'s `boldify`), so a band whose text is not bold reads
+  as a different weight next to fzf's.
   The dim left bar is one step quieter than the band, LiG's border colour:
   `#2f2e2a` dark, `#cccac5` light.
   `src/termbg.ts` asks the terminal for its background at startup with an OSC 11
