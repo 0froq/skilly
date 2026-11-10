@@ -267,10 +267,15 @@ recorded, `dropped` = decided against.
   groups by global and project.
 - **E2 (settled).** One channel per question, and the list carries only two of
   them.
-  - Section header carries the lock state: `ghfs 🔒` when `skills-lock.json`
-    is in HEAD, `ghfs 🔓` when it exists only in the working tree, nothing when
-    the project has no lock at all. The mark is a separate field on the header
-    entry, so a long path clips itself and the lock survives.
+  - Section header carries the lock state, as one glyph and one colour, each
+    answering one question. The glyph is about HEAD: `🔒` when
+    `skills-lock.json` is committed, `🔓` when it is not, nothing when the scope
+    has no lock. The colour is about the worktree: green committed and clean,
+    yellow still to be added or committed, grey ignored by git or in a project
+    with no repo at all. A global lock belongs to no repo, so it keeps the
+    terminal's own ink. The mark is a separate field on the header entry, so a
+    long path clips itself and the lock survives. The section detail repeats the
+    lock's porcelain code on a `lock` line, the way the pane prints a skill's.
   - Colour carries health only: red `status=missing`, yellow `workspace=dirty`,
     grey `status=unknown`, normal otherwise. Selection is a background plus a
     green left bar; `space` and the open section are a dim left bar.

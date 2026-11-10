@@ -9,7 +9,8 @@ const slots = [
   ['health', 'not installed / dirty / unknown / fine', 'name colour'],
   ['git', '?? / !! / A / M / MM / D / clean', 'detail pane'],
   ['agents', 'which agents link here', 'detail pane'],
-  ['lock', 'committed / working / absent', 'detail pane, and it blocks updates'],
+  ['lock', 'committed / modified / untracked / ignored / global', 'section header mark, plus a detail line'],
+  ['lock in git', 'committed or not, clean or not', 'header mark glyph + colour, and it blocks updates'],
 ] as const
 </script>
 
@@ -42,7 +43,7 @@ const slots = [
       <figure class="term" style="margin-top: 18px">
         <div class="term-body">
           <div class="tr tr--header tr--active">
-            <span class="bar bar--focus">▌</span><span>~/.claude/skills</span><span class="c-dim"> (global)</span>
+            <span class="bar bar--focus">▌</span><span>~/.claude/skills 🔒</span><span class="c-dim"> (global)</span>
           </div>
           <div class="tr tr--active">
             <span class="bar bar--focus">▌</span><span class="gutter">    </span><span class="name">writing-plans</span>
