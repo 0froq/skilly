@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyDeclaredBy, isUpdatable, rewritesLock, skillId, type SkillRow } from './model.js';
+import { checkPending, classifyDeclaredBy, isUpdatable, rewritesLock, skillId, type SkillRow } from './model.js';
 
 function row(overrides: Partial<SkillRow> & Pick<SkillRow, 'name' | 'scope'>): SkillRow {
   const projectPath = overrides.projectPath ?? (overrides.scope === 'project' ? '/work/app' : null);
@@ -50,6 +50,21 @@ test('only a missing source stops an update, and a lock in HEAD asks first', () 
   assert.equal(isUpdatable(row({ name: 'loose', scope: 'project', lockInHead: false })), true);
   assert.equal(isUpdatable(row({ name: 'no-source', scope: 'global', source: null })), false);
   assert.equal(isUpdatable(row({ name: 'no-source-project', scope: 'project', source: null })), false);
+});
+
+test('a running check spins only for rows it still owes an answer', () => {
+  const answered = row({ name: 'answered', scope: 'global' });
+  const waiting = row({ name: 'waiting', scope: 'global' });
+  const noSource = row({ name: 'no-source', scope: 'global', source: null });
+  const running = { check: { index: 0, scopes: [], running: true }, updates: { [answered.id]: 'current' as const } };
+  assert.equal(checkPending(running, waiting), true);
+  assert.equal(checkPending(running, answered), false, 'an answer stops the spinner');
+  assert.equal(checkPending(running, noSource), false, 'no check will ever answer this row');
+  assert.equal(
+    checkPending({ ...running, check: { ...running.check, running: false } }, waiting),
+    false,
+    'nothing spins after the sweep',
+  );
 });
 
 test('only a project row whose lock is in HEAD rewrites a tracked file', () => {

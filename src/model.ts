@@ -378,6 +378,16 @@ function refreshNotice(data: RefreshResult): string {
   return count;
 }
 
+/**
+ * A row a running check has not answered yet. The list spins in its update
+ * gutter for exactly these rows, so an empty answer never reads as "current".
+ */
+export function checkPending(model: Pick<AppModel, 'check' | 'updates'>, skill: SkillRow): boolean {
+  if (model.check?.running !== true) return false;
+  if (skill.source === null) return false;
+  return model.updates[skill.id] === undefined;
+}
+
 export function applyCheck(
   skills: readonly SkillRow[],
   updates: Record<string, UpdateState>,

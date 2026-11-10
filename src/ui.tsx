@@ -5,6 +5,7 @@ import { listWindow, sectionSkills, type SkillListEntry } from './groups.js';
 import { renderMarkdown, type MdLine } from './markdown.js';
 import { FOOTER, KEY_HELP, MARK_HELP } from './help.js';
 import {
+  checkPending,
   listEntries,
   rewritesLock,
   scrollStart,
@@ -178,16 +179,18 @@ function Field(props: { label: string; active: boolean; value: string; hint: str
 
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
-function useSpinner(): string {
+/** Ticks only while `active`, so an idle list does not repaint ten times a second. */
+function useSpinner(active = true): string {
   const [frame, setFrame] = useState(0);
   useEffect(() => {
+    if (!active) return;
     const timer = setInterval(() => {
       setFrame((current) => (current + 1) % SPINNER.length);
     }, 80);
     return () => {
       clearInterval(timer);
     };
-  }, []);
+  }, [active]);
   return SPINNER[frame] ?? '⠋';
 }
 
@@ -450,6 +453,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
   const listWidth = stacked ? columns : Math.max(28, Math.min(42, Math.floor(columns * 0.36)));
   const listHeight = stacked ? Math.max(4, Math.floor(bodyHeight * 0.5)) : bodyHeight;
   const visible = visibleSkills(model);
+  const spin = useSpinner(visible.some((skill) => checkPending(model, skill)));
   const entry = selectedEntry(model);
   const selected = selectedSkill(model);
   const inner = Math.max(1, listHeight - 2);
@@ -508,6 +512,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
                 inSection={section.has(row.skill.id)}
                 outdated={model.updates[row.skill.id] === 'outdated'}
                 rewritesLock={rewritesLock(row.skill)}
+                spin={checkPending(model, row.skill) ? spin : null}
               />
             );
           })}
@@ -617,6 +622,13 @@ function Header(props: { model: AppModel; version: string; columns: number; scop
   );
 }
 
+/** The update gutter's ink: yellow when the update asks first, accent while it spins. */
+function gutterColor(props: { selected: boolean; outdated: boolean; rewritesLock: boolean }): string | undefined {
+  if (props.selected) return undefined;
+  if (props.outdated) return props.rewritesLock ? 'yellow' : undefined;
+  return LIG.accent;
+}
+
 function SkillLine(props: {
   skill: SkillRow;
   selected: boolean;
@@ -624,13 +636,13 @@ function SkillLine(props: {
   width: number;
   outdated: boolean;
   rewritesLock: boolean;
+  spin: string | null;
   inSection: boolean;
 }) {
-  const arrow = updateMark(props.outdated);
   const name = clipEnd(props.skill.name, Math.max(1, props.width - 7));
   const color = props.selected ? CURRENT.fg : healthColor(props.skill);
-  // Yellow says this update lands in a lock that git tracks, so it asks first.
-  const arrowColor = props.selected ? undefined : props.rewritesLock ? 'yellow' : undefined;
+  // One slot, one meaning: an answer if there is one, a spinner while not.
+  const glyph = updateMark(props.outdated) || props.spin || ' ';
   // The left bar alone says why a row stands out: cursor, space mark, section member.
   // fzf's pointer carries `fg+` like the text beside it, so the cursor row is one ink.
   const bar = props.selected || props.marked || props.inSection ? '▌' : ' ';
@@ -639,7 +651,7 @@ function SkillLine(props: {
     <Text wrap="truncate" bold={props.selected} backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
       <Text color={barColor}>{bar}</Text>
       {'   '}
-      {arrow ? <Text color={arrowColor}>{arrow}</Text> : ' '}
+      <Text color={gutterColor(props)}>{glyph}</Text>
       {` ${padTo(name, props.width - 6)}`}
     </Text>
   );
@@ -657,7 +669,7 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
     [
       'update',
       updateDetail(props.skill, props.model.updates[props.skill.id], {
-        checking: props.model.check?.running === true,
+        checking: checkPending(props.model, props.skill),
       }),
     ],
   ];

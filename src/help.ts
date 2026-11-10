@@ -41,4 +41,5 @@ export const MARK_HELP: readonly KeyHelp[] = [
   { keys: 'gray', label: 'unknown: git could not tell' },
   { keys: '↑', label: 'upstream has a newer version' },
   { keys: '↑ yellow', label: 'updating it rewrites a lock that git tracks, so it asks first' },
+  { keys: '⠋', label: 'the check has not answered this row yet' },
 ];
