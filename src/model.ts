@@ -388,6 +388,71 @@ export function checkPending(model: Pick<AppModel, 'check' | 'updates'>, skill: 
   return model.updates[skill.id] === undefined;
 }
 
+/** Does this row belong to the directory a check target names? */
+export function inCheckScope(
+  skill: SkillRow,
+  target: { global: boolean; projectPath: string | null },
+): boolean {
+  return target.global
+    ? skill.scope === 'global'
+    : skill.scope === 'project' && skill.projectPath === target.projectPath;
+}
+
+/** The rows a sweep will ask upstream about: in one of its scopes, with a source. */
+export function checkableRows(
+  skills: readonly SkillRow[],
+  targets: readonly { global: boolean; projectPath: string | null }[],
+): SkillRow[] {
+  return skills.filter(
+    (skill) => isUpdatable(skill) && targets.some((target) => inCheckScope(skill, target)),
+  );
+}
+
+/**
+ * Drop the answers a new sweep is about to replace, so its rows spin again
+ * instead of showing last run's arrows while the question is back in the air.
+ */
+export function clearCheck(
+  skills: readonly SkillRow[],
+  updates: Record<string, UpdateState>,
+  targets: readonly { global: boolean; projectPath: string | null }[],
+): Record<string, UpdateState> {
+  const next = { ...updates };
+  for (const skill of checkableRows(skills, targets)) delete next[skill.id];
+  return next;
+}
+
+/**
+ * One `↑ name has an update` line has landed: that row has its answer now and
+ * drops its spinner, while the rows behind it keep waiting. Upstream reports
+ * per source, not per directory, so this is what makes arrows appear in waves.
+ */
+export function markOutdated(
+  skills: readonly SkillRow[],
+  updates: Record<string, UpdateState>,
+  target: { global: boolean; projectPath: string | null; names?: string[] },
+  names: readonly string[],
+): Record<string, UpdateState> {
+  const next = { ...updates };
+  const hit = new Set(names);
+  const only = target.names && target.names.length > 0 ? new Set(target.names) : null;
+  for (const skill of skills) {
+    if (!isUpdatable(skill) || !inCheckScope(skill, target)) continue;
+    if (only && !only.has(skill.name)) continue;
+    if (hit.has(skill.name)) next[skill.id] = 'outdated';
+  }
+  return next;
+}
+
+/** Rows a sweep still owes an answer: they are the ones that spin. */
+export function pendingCheckCount(
+  skills: readonly SkillRow[],
+  updates: Record<string, UpdateState>,
+  targets: readonly { global: boolean; projectPath: string | null }[],
+): number {
+  return checkableRows(skills, targets).filter((skill) => updates[skill.id] === undefined).length;
+}
+
 export function applyCheck(
   skills: readonly SkillRow[],
   updates: Record<string, UpdateState>,
@@ -398,10 +463,7 @@ export function applyCheck(
   const outdatedNames = new Set(outdated);
   const only = target.names && target.names.length > 0 ? new Set(target.names) : null;
   for (const skill of skills) {
-    const inScope = target.global
-      ? skill.scope === 'global'
-      : skill.scope === 'project' && skill.projectPath === target.projectPath;
-    if (!inScope || !isUpdatable(skill)) continue;
+    if (!inCheckScope(skill, target) || !isUpdatable(skill)) continue;
     if (only && !only.has(skill.name)) continue;
     next[skill.id] = outdatedNames.has(skill.name) ? 'outdated' : 'current';
   }

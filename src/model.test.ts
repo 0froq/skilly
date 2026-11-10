@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkPending, classifyDeclaredBy, isUpdatable, rewritesLock, skillId, type SkillRow } from './model.js';
+import {
+  applyCheck,
+  checkPending,
+  checkableRows,
+  classifyDeclaredBy,
+  clearCheck,
+  isUpdatable,
+  markOutdated,
+  pendingCheckCount,
+  rewritesLock,
+  skillId,
+  type SkillRow,
+} from './model.js';
 
 function row(overrides: Partial<SkillRow> & Pick<SkillRow, 'name' | 'scope'>): SkillRow {
   const projectPath = overrides.projectPath ?? (overrides.scope === 'project' ? '/work/app' : null);
@@ -74,5 +86,49 @@ test('only a project row whose lock is in HEAD rewrites a tracked file', () => {
     rewritesLock(row({ name: 'global-locked', scope: 'global', lockInHead: true })),
     false,
     'a global row has no project lock to rewrite',
+  );
+});
+
+test('an arrow lands per source, not per directory', () => {
+  const demo = row({ name: 'demo', scope: 'project' });
+  const other = row({ name: 'other', scope: 'project' });
+  const outside = row({ name: 'outside', scope: 'project', projectPath: '/work/b' });
+  const skills = [demo, other, outside];
+  const target = { global: false, projectPath: '/work/app' };
+
+  // The first source answers while the second is still out.
+  const partial = markOutdated(skills, {}, target, ['demo']);
+  assert.deepEqual(partial, { [demo.id]: 'outdated' });
+  assert.equal(pendingCheckCount(skills, partial, [target]), 1, 'only `other` still waits');
+  assert.equal(checkPending({ check: { index: 0, scopes: [], running: true }, updates: partial }, other), true);
+  assert.equal(
+    checkPending({ check: { index: 0, scopes: [], running: true }, updates: partial }, demo),
+    false,
+    'the answered row drops its spinner at once',
+  );
+
+  // A name from another directory, or a row with no source, never matches.
+  assert.deepEqual(markOutdated([...skills], {}, target, ['outside']), {});
+  assert.deepEqual(markOutdated([row({ name: 'demo', scope: 'project', source: null })], {}, target, ['demo']), {});
+
+  // The sweep closes each directory: whatever it did not name is current.
+  const settled = applyCheck(skills, partial, target, ['demo']);
+  assert.deepEqual(settled, { [demo.id]: 'outdated', [other.id]: 'current' });
+  assert.equal(pendingCheckCount(skills, settled, [target]), 0);
+});
+
+test('a fresh sweep forgets the answers it is about to ask again', () => {
+  const global = row({ name: 'global', scope: 'global' });
+  const project = row({ name: 'project', scope: 'project' });
+  const untouched = row({ name: 'untouched', scope: 'project', projectPath: '/work/b' });
+  const updates = { [global.id]: 'current' as const, [project.id]: 'outdated' as const, [untouched.id]: 'current' as const };
+
+  const cleared = clearCheck([global, project, untouched], updates, [{ global: true, projectPath: null }]);
+  assert.deepEqual(cleared, { [project.id]: 'outdated', [untouched.id]: 'current' });
+  assert.equal(checkPending({ check: { index: 0, scopes: [], running: true }, updates: cleared }, global), true);
+  assert.equal(
+    checkableRows([global, project, untouched], [{ global: true, projectPath: null }]).length,
+    1,
+    'only the rows this sweep would ask about',
   );
 });

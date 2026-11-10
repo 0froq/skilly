@@ -299,7 +299,7 @@ recorded, `dropped` = decided against.
 - **E4 (settled).** The update check runs on entry, not on request. Once the
   first scan lands, the app starts `npx skills check` per scope in the
   background (`runCheck(model, { quiet: true })`), keeps the browse screen, and
-  writes `Checking updates… <answered>/<scopes>` into the notice line.
+  writes `Checking updates… <answered>/<rows>` into the notice line.
   The quiet run never sets `phase`, so it cannot steal the screen from a
   filter or a confirmation, and it writes its final notice only while the notice
   is still its own string, so whatever the user did meanwhile wins. `c` re-runs
@@ -308,6 +308,19 @@ recorded, `dropped` = decided against.
     `updates` entries straight away, so the global rows get their arrows while
     the project scopes are still running. Waiting for the whole sweep made a
     20-project workspace look unchecked for two minutes.
+  - Inside a scope, facts land per source. Upstream fetches one source per
+    group of skills and prints `↑ <name> has an update` as each group answers,
+    so `onChunk` (with a line buffer, because a chunk can cut a line in half)
+    calls `markOutdated` and that row drops its spinner on the spot. The rest
+    keep spinning, which is why the counter counts rows and not directories:
+    `Checking updates… 2/7` means two rows have an answer, five are still out.
+    `applyCheck` closes a directory once, at the end, and answers whatever the
+    stream did not name as `current`.
+  - A sweep clears the answers it is about to ask again (`clearCheck`), so `c`
+    puts the spinners back instead of leaving last run's arrows up while the
+    question is already in the air. Every write to `updates` goes through
+    `setModel`, deriving from `current.updates`: four scopes finish at once, and
+    a closure variable lost one scope's answers to the other's.
   - Scopes run four at a time (`mapPool`). They are independent, and sequential
     `npx skills check` calls were the whole cost: the same sweep went from 142s
     to 82s, first arrows unchanged at ~12s.

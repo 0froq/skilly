@@ -15,8 +15,12 @@ import { performBatchRemoval, purgeSkillDirectory, replaceScopeSkills, withRemov
 import { performSync } from './sync.js';
 import {
   applyCheck,
+  checkableRows,
+  clearCheck,
   compareSkills,
   initialModel,
+  markOutdated,
+  pendingCheckCount,
   selectedSkills,
   withRefresh,
   type AppModel,
@@ -24,6 +28,7 @@ import {
   type ConsistencyView,
   type CoverageView,
   type SkillRow,
+  type UpdateState,
 } from './model.js';
 import { parseCheckOutput } from './parse.js';
 import { blankKey, reduceKey, type Effect, type KeyInfo, type KeyPress } from './reduce.js';
@@ -242,19 +247,27 @@ function Shell(props: {
       outdated: [],
       note: null,
     }));
-    const progress = (done: number): string => `Checking updates… ${done}/${targets.length}`;
-    setModel((current) =>
-      quiet
-        ? { ...current, notice: progress(0), check: { index: 0, scopes, running: true } }
+    // The count is rows, not directories: a directory can hold several skills
+    // from several sources, and upstream answers them one source at a time.
+    const total = checkableRows(snapshot.skills, targets).length;
+    const progress = (updates: Record<string, UpdateState>): string => {
+      const pending = pendingCheckCount(snapshot.skills, updates, targets);
+      return `Checking updates… ${total - pending}/${total}`;
+    };
+    setModel((current) => {
+      // Forget the answers this sweep is replacing, so those rows spin again.
+      const updates = clearCheck(current.skills, current.updates, targets);
+      return quiet
+        ? { ...current, updates, notice: progress(updates), check: { index: 0, scopes, running: true } }
         : {
             ...current,
+            updates,
             phase: { type: 'busy' },
             notice: 'Checking…',
             logText: '',
             check: { index: 0, scopes, running: true },
-          },
-    );
-    let updates = { ...snapshot.updates };
+          };
+    });
     const problems: string[] = [];
     // Scopes are independent, so they run together. Four at a time keeps the
     // network busy without spawning a `npx` per project all at once.
@@ -269,22 +282,34 @@ function Shell(props: {
       const cwd = projectCwd(target, homedir());
       const header = `\n$ ${formatCommandLine(args, cwd)}\n`;
       if (!quiet) noteChunk(job, header);
+      // Upstream answers per source, so `↑ name` lines can land long before the
+      // directory is done. Each one settles its row; the rest keep spinning.
+      let rest = '';
       const result = await runSkills(args, {
         cwd,
         signal,
         timeoutMs: 180_000,
         onChunk: (chunk) => {
           if (!quiet) noteChunk(job, chunk);
-          for (const name of parseCheckOutput(chunk).outdated) {
-            setModel((current) => {
-              if (!current.check) return current;
-              const scope = current.check.scopes[i];
-              if (!scope || scope.outdated.includes(name)) return current;
-              const next = [...current.check.scopes];
-              next[i] = { ...scope, outdated: [...scope.outdated, name] };
-              return { ...current, check: { ...current.check, index: i, scopes: next } };
-            });
-          }
+          rest += chunk;
+          const cut = rest.lastIndexOf('\n');
+          if (cut < 0) return;
+          const ready = rest.slice(0, cut + 1);
+          rest = rest.slice(cut + 1);
+          const names = parseCheckOutput(ready).outdated;
+          if (names.length === 0) return;
+          setModel((current) => {
+            const updates = markOutdated(current.skills, current.updates, target, names);
+            let check = current.check;
+            const scope = check?.scopes[i];
+            if (check && scope) {
+              const next = check.scopes.slice();
+              const added = names.filter((name) => !scope.outdated.includes(name));
+              next[i] = { ...scope, outdated: [...scope.outdated, ...added] };
+              check = { ...check, index: i, scopes: next };
+            }
+            return { ...current, updates, check, notice: quiet ? progress(updates) : current.notice };
+          });
         },
       });
       if (!alive(job) || result.aborted) return;
@@ -297,10 +322,9 @@ function Shell(props: {
         note = message;
       }
       const parsed = parseCheckOutput(result.stdout);
-      // One scope at a time, so its arrows land as soon as it is answered.
-      updates = applyCheck(snapshot.skills, updates, target, parsed.outdated);
-      const answered = updates;
       setModel((current) => {
+        // Everything this directory did not name is answered and current.
+        const updates = applyCheck(current.skills, current.updates, target, parsed.outdated);
         const next = current.check?.scopes.slice();
         if (next) {
           const scope = next[i];
@@ -314,27 +338,26 @@ function Shell(props: {
           : (current.check?.index ?? 0);
         return {
           ...current,
-          updates: answered,
+          updates,
           check: current.check && next ? { ...current.check, index: finished, scopes: next } : current.check,
-          notice: quiet ? progress(finished) : current.notice,
+          notice: quiet ? progress(updates) : current.notice,
         };
       });
     });
     if (!alive(job)) return;
-    const outdated = Object.values(updates).filter((state) => state === 'outdated').length;
-    const notice =
-      problems[0] ?? (outdated > 0 ? `${outdated} update${outdated === 1 ? '' : 's'} available` : 'Up to date');
     setModel((current) => {
+      const outdated = Object.values(current.updates).filter((state) => state === 'outdated').length;
+      const done =
+        problems[0] ?? (outdated > 0 ? `${outdated} update${outdated === 1 ? '' : 's'} available` : 'Up to date');
       const check = current.check ? { ...current.check, running: false } : current.check;
       return quiet
         ? {
             ...current,
-            updates,
             check,
             // Only replace the line we wrote; anything the user did meanwhile wins.
-            notice: current.notice.startsWith('Checking updates') ? notice : current.notice,
+            notice: current.notice.startsWith('Checking updates') ? done : current.notice,
           }
-        : { ...current, phase: { type: 'check' }, updates, check, notice };
+        : { ...current, phase: { type: 'check' }, check, notice: done };
     });
   };
 
