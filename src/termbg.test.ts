@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseColorFgBg, parseOsc11, queryBackgroundColor } from './termbg.js';
+import type { TtyLike } from './termbg.js';
+
+test('an OSC 11 reply decides light or dark from its luminance', () => {
+  // The cream page our own site uses, and the grey a dark theme answers with.
+  assert.equal(parseOsc11('\u001b]11;rgb:f4f4/f2f2/ecec\u0007'), 'light');
+  assert.equal(parseOsc11('\u001b]11;rgb:ffff/ffff/ffff\u001b\\'), 'light');
+  assert.equal(parseOsc11('\u001b]11;rgb:3030/3030/3030\u0007'), 'dark');
+  // 8-bit channels, and the reply buried in other output.
+  assert.equal(parseOsc11('noise\u001b]11;rgb:00/00/00\u0007more'), 'dark');
+  assert.equal(parseOsc11('nothing here'), null);
+  assert.equal(parseOsc11('\u001b]11;?\u0007'), null);
+});
+
+test('COLORFGBG answers only when it is in palette range', () => {
+  assert.equal(parseColorFgBg('15;0'), 'dark');
+  assert.equal(parseColorFgBg('0;15'), 'light');
+  assert.equal(parseColorFgBg('0;7'), 'light');
+  assert.equal(parseColorFgBg('0;8'), 'dark');
+  assert.equal(parseColorFgBg('0;default'), null);
+  assert.equal(parseColorFgBg('0;200'), null);
+  assert.equal(parseColorFgBg(undefined), null);
+});
+
+function fakeTty(reply: string | null): TtyLike & { written: string[]; rawMode: boolean[] } {
+  const listeners: Array<(chunk: Buffer | string) => void> = [];
+  const state = {
+    written: [] as string[],
+    rawMode: [] as boolean[],
+    isTTY: true,
+    isRaw: false,
+    setRawMode(mode: boolean) {
+      state.isRaw = mode;
+      state.rawMode.push(mode);
+    },
+    on(_event: 'data', listener: (chunk: Buffer | string) => void) {
+      listeners.push(listener);
+      if (reply !== null) setTimeout(() => listeners.forEach((fn) => fn(reply)), 1);
+    },
+    off(_event: 'data', listener: (chunk: Buffer | string) => void) {
+      const at = listeners.indexOf(listener);
+      if (at >= 0) listeners.splice(at, 1);
+    },
+    resume() {},
+  };
+  return state;
+}
+
+test('the query writes OSC 11 and reads the reply', async () => {
+  const stdin = fakeTty('\u001b]11;rgb:0000/0000/0000\u0007');
+  const answer = await queryBackgroundColor({
+    stdin,
+    stdout: { isTTY: true, write: (chunk: string) => stdin.written.push(chunk) > 0 },
+    timeoutMs: 50,
+  });
+  assert.equal(answer, 'dark');
+  assert.deepEqual(stdin.written, ['\u001b]11;?\u0007']);
+  // Raw mode goes back to cooked so Ink can install its own, and the stream is
+  // left flowing: pausing it makes Ink treat stdin as closed and exit.
+  assert.deepEqual(stdin.rawMode, [true, false]);
+  assert.equal(stdin.isRaw, false);
+});
+
+test('a silent terminal yields null instead of hanging', async () => {
+  const stdin = fakeTty(null);
+  const answer = await queryBackgroundColor({
+    stdin,
+    stdout: { isTTY: true, write: () => true },
+    timeoutMs: 20,
+  });
+  assert.equal(answer, null);
+  assert.equal(stdin.isRaw, false);
+});

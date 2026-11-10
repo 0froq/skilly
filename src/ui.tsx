@@ -615,7 +615,7 @@ function SkillLine(props: {
   const color = props.selected ? CURRENT.fg : healthColor(props.skill);
   // The left bar alone says why a row stands out: cursor, space mark, section member.
   const bar = props.selected || props.marked || props.inSection ? '▌' : ' ';
-  const barColor = props.selected ? LIG.accent : props.marked || props.inSection ? CURRENT.bg : undefined;
+  const barColor = props.selected ? LIG.accent : props.marked || props.inSection ? CURRENT.bar : undefined;
   return (
     <Text wrap="truncate" backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
       <Text color={barColor}>{bar}</Text>

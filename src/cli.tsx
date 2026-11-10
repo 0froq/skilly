@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from 'ink';
-import { App } from './app.js';
 import { installDevReload } from './dev-reload.js';
 import type { AppModel } from './model.js';
 import { resolveConfigPath } from './config.js';
@@ -13,6 +12,7 @@ import { DEFAULT_HOOK_MODE, installHook, readHookMode, type HookMode } from './h
 import { refreshAll } from './load.js';
 import { fixPreflight, runPreflight, type PreflightFixResult, type PreflightReport } from './preflight.js';
 import { renderTree } from './tree.js';
+import { detectTheme } from './termbg.js';
 import { shortenPath } from './text.js';
 
 function readVersion(): string {
@@ -269,7 +269,15 @@ const dev = args.dev || process.env.SKILLY_DEV === '1';
 const configPath = resolveConfigPath(args.config);
 const version = readVersion();
 
+// The palette depends on the terminal background, and `theme.ts` picks it at
+// import time, so ask before the app module loads. Anything that is not an
+// explicit answer (`auto`, a typo) asks the terminal instead.
+const askedTheme = process.env.SKILLY_THEME;
+if (askedTheme !== 'light' && askedTheme !== 'dark') process.env.SKILLY_THEME = await detectTheme();
+
 if (dev) installDevReload();
+
+const { App } = await import('./app.js');
 
 /** Dev mode: bump the generation, then mount a fresh copy of the whole app. */
 async function reload(snapshot: AppModel): Promise<void> {
