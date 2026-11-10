@@ -295,7 +295,7 @@ p {
 }
 
 .bar--focus {
-  color: var(--term-green);
+  color: var(--term-row-fg);
 }
 
 .bar--section {
