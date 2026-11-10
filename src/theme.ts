@@ -41,7 +41,9 @@ const LIGHT = {
 /**
  * Set by `cli.tsx` from `detectTheme()` (or `SKILLY_THEME`) before the app loads.
  * The cursor row is LiG's `fg+` on `bg+`, the pair fzf paints its current line
- * with, plus the bold fzf gives `fg+` (`--bold` defaults to true).
+ * with, plus the bold fzf gives `fg+` (`--bold` defaults to true). fzf paints
+ * `pointer` in that same ink, so the row's left bar uses it too, and `bar` is
+ * left for the quieter mark (`space`, the open section).
  */
 const THEME: TerminalBackground = process.env.SKILLY_THEME === 'light' ? 'light' : 'dark';
 

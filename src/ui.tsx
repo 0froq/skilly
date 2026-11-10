@@ -614,8 +614,9 @@ function SkillLine(props: {
   const body = padTo(`   ${updated || ' '} ${name}`, props.width - 1);
   const color = props.selected ? CURRENT.fg : healthColor(props.skill);
   // The left bar alone says why a row stands out: cursor, space mark, section member.
+  // fzf's pointer carries `fg+` like the text beside it, so the cursor row is one ink.
   const bar = props.selected || props.marked || props.inSection ? '▌' : ' ';
-  const barColor = props.selected ? LIG.accent : props.marked || props.inSection ? CURRENT.bar : undefined;
+  const barColor = props.selected ? CURRENT.fg : props.marked || props.inSection ? CURRENT.bar : undefined;
   return (
     <Text wrap="truncate" bold={props.selected} backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
       <Text color={barColor}>{bar}</Text>
