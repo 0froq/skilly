@@ -74,7 +74,9 @@ project_globs = ["~/code/0froq/**"]
 | 名字左边第 5 格 | `⠋` | check 还没给这行答案，在转；答完就停，没更新则留空 |
 | 字色 | 红 | 声明了但没装：lock 里有，或依赖的包里带着 |
 | 字色 | 黄 | `workspace=dirty`，工作区有未提交改动 |
-| 字色 | 灰 | git 判断不了（不在任何仓库里等） |
+| 字色 | 灰 | 上游给了个 skilly 不认识的 `status` 词，1.7.x 走不到 |
+
+`status` 是上游对 lock 条目的说法，不是 git：`tracked` 只表示 `skills-lock.json` 里有这条，`untracked` 表示没有，`missing` 表示 lock 里有但盘上没有。git 那边只有 `workspace` 一个字段（`tracked` / `dirty` / `visible` / `ignored` / `unknown`）。两个 `tracked` 互不相干，所以「lock 里有、目录被 ignore」会同时是 `status=tracked` 和 `workspace=ignored`。
 
 健康的行没有颜色，这样一屏里出问题的行才找得出来。声明来源（`package.json` / `skills-lock.json`）、git 分类、lock 自己的 git 码、agent 链接、lock 归属都在详情页各占一行。列表里不占列：装过的包必然是 symlink，canonical 目录必然是 `skills add` 装进来的，路径没了本来就是红行。唯一上行的是行末那两格 git 标记，见下。
 

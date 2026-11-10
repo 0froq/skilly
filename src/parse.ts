@@ -1,5 +1,12 @@
 import { stripAnsi } from './text.js';
 
+/**
+ * Upstream's status word from `skills list --json`. It answers "does the lock
+ * list this skill", never "does git track it": `tracked` means a lock entry
+ * exists, `untracked` that none does, `modified` that the files drifted from the
+ * pin, `missing` that the lock names it with nothing on disk. A row's git state
+ * is `WorkspaceState`, a separate field.
+ */
 export type SkillStatus = 'tracked' | 'untracked' | 'missing' | 'modified' | 'unknown';
 
 export interface ListedSkill {
@@ -57,6 +64,7 @@ function parseListedSkill(value: unknown, index: number): ListedSkill {
   };
 }
 
+/** Anything upstream sends that skilly does not know lands on `unknown`. */
 function parseStatus(value: unknown, source: string | null): SkillStatus {
   if (typeof value === 'string') {
     if (STATUSES.has(value as SkillStatus)) return value as SkillStatus;

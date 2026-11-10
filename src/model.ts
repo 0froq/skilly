@@ -45,6 +45,13 @@ export interface SkillRow {
   source: string | null;
   sourceUrl: string | null;
   sourceType: string | null;
+  /**
+   * Upstream's word for the lock entry, not for git: `tracked` means
+   * `skills-lock.json` lists the skill, `untracked` that it does not, `modified`
+   * that the files no longer hash to the pin, `missing` that the lock names it
+   * and nothing is on disk. Git only ever speaks through `workspace` and
+   * `gitCode`.
+   */
   status: SkillStatus;
   layout: LayoutInfo;
   blurb: string | null;

@@ -18,10 +18,13 @@ export function declaredDetail(skill: SkillRow): string {
   }
 }
 
-/** E2: colour is health only, so it never competes with the declaration glyph. */
 /**
  * Colour is health only: broken, dirty, unknown. A healthy row stays uncoloured,
  * and every other dimension (declaration, update, upstream) uses a glyph instead.
+ *
+ * `status` is upstream's word for the lock entry, so `missing` here means the
+ * lock or a dependency names a skill with nothing on disk. Git reaches the row
+ * through `workspace` (yellow) and the row-end mark, never through `status`.
  */
 export function healthColor(
   skill: Pick<SkillRow, 'status' | 'workspace'>,

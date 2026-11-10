@@ -280,8 +280,11 @@ recorded, `dropped` = decided against.
     terminal's own ink. The mark is a separate field on the header entry, so a
     long path clips itself and the lock survives. The section detail repeats the
     lock's porcelain code on a `lock` line, the way the pane prints a skill's.
-  - Colour carries health only: red `status=missing`, yellow `workspace=dirty`,
-    grey `status=unknown`, normal otherwise. Selection is a background plus a
+  - Colour carries health only: red when upstream reports `missing`, yellow when
+    `workspace=dirty`, grey when upstream sends a word skilly does not know,
+    normal otherwise. `status` speaks about the lock entry and never about git:
+    `tracked` there means `skills-lock.json` lists the skill. Git reaches the row
+    through `workspace` and the row-end mark. Selection is a background plus a
     green left bar; `space` and the open section are a dim left bar.
   - No declaration glyph on the row. `declaredBy` is a fact the pane states in
     one line (`declared`), and the list keeps no column for it.
@@ -398,6 +401,16 @@ recorded, `dropped` = decided against.
   `onProjects`, so it runs beside the listing rather than after it. `withRefresh`
   still commits the final state once at the end: rows, projects, notes, log,
   and `scan: null`.
+
+- **E7 (open).** The grey branch of `healthColor` cannot fire. `skills list
+  --json` reports `tracked`, `untracked`, `modified`, or `missing` (`statusOf`
+  in the CLI), and all four are known, so `status === 'unknown'` only happens if
+  upstream adds a word. Meanwhile the real "git cannot tell" case
+  (`workspace === 'unknown'`: a path outside every repo, or a failed git call)
+  stays uncoloured, and the two causes cannot be told apart. Options: drop the
+  branch and keep red and yellow; point grey at `workspace === 'ignored'`, which
+  is 90 of 113 rows across five projects here, so the default colour would turn
+  grey; or give ignore its own channel at the section header.
 
 ## F. Notes
 

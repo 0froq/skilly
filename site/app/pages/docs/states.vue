@@ -65,8 +65,20 @@ const slots = [
         both light and dark themes, and each one is a strong signal. So colour answers exactly one
         question: <em>is this row broken?</em> Red means declared but not installed: the lock names it,
         or a dependency ships it, and nothing is on disk. Yellow means git sees local edits. Gray means
-        git could not classify the path at all. A healthy row gets no colour, which is what makes the
-        broken ones findable in a list of thirty.
+        upstream sent a status word skilly does not know, which <code>skills</code> 1.7.x never does, so
+        no row is grey today. A healthy row gets no colour, which is what makes the broken ones
+        findable in a list of thirty.
+      </p>
+      <p>
+        One field is called <code>status</code> and another <code>workspace</code>, and both say
+        <code>tracked</code>. Only the second is about git. <code>status</code> is upstream's word for
+        the lock entry: <code>tracked</code> means <code>skills-lock.json</code> lists the skill,
+        <code>untracked</code> that it does not, <code>missing</code> that it lists a skill with
+        nothing on disk. <code>workspace</code> is skilly's own reading of the working tree:
+        <code>tracked</code>, <code>dirty</code>, <code>visible</code>, <code>ignored</code>,
+        <code>unknown</code>. A row can be <code>status=tracked</code> and
+        <code>workspace=ignored</code> at the same time: the lock knows the skill, git ignores its
+        directory.
       </p>
       <p>
         Everything else that used to be colour moved to the detail pane: agent links, lock
