@@ -52,8 +52,6 @@ export function Screen(props: ScreenProps) {
       return <ConfigScreen {...props} />;
     case 'add':
       return <AddScreen {...props} />;
-    case 'busy':
-      return <LogScreen {...props} />;
     case 'consistency':
       return <ConsistencyScreen {...props} />;
     case 'conflict':
@@ -62,6 +60,7 @@ export function Screen(props: ScreenProps) {
       return <CoverageScreen {...props} />;
     case 'log':
       return <LogScreen {...props} />;
+    case 'busy':
     case 'browse':
     case 'filter':
     case 'confirm-remove':
@@ -762,6 +761,10 @@ function Footer(props: { model: AppModel; columns: number; selected: SkillRow | 
         {clipEnd(`${props.spin} ${scan.label}${count}${current}${found}`, props.columns)}
       </Text>
     );
+  }
+  if (props.model.phase.type === 'busy') {
+    // A command holds every key but quit, so the key hints would lie.
+    return <Text> </Text>;
   }
   let text = FOOTER;
   if (props.model.phase.type === 'filter') text = `filter: ${props.model.query}   enter apply · esc cancel`;
