@@ -280,12 +280,13 @@ recorded, `dropped` = decided against.
     terminal's own ink. The mark is a separate field on the header entry, so a
     long path clips itself and the lock survives. The section detail repeats the
     lock's porcelain code on a `lock` line, the way the pane prints a skill's.
-  - Colour carries health only: red when upstream reports `missing`, yellow when
-    `workspace=dirty`, grey when upstream sends a word skilly does not know,
-    normal otherwise. `status` speaks about the lock entry and never about git:
-    `tracked` there means `skills-lock.json` lists the skill. Git reaches the row
-    through `workspace` and the row-end mark. Selection is a background plus a
-    green left bar; `space` and the open section are a dim left bar.
+  - Colour speaks git's own letters. `gitTint` maps the porcelain code: `A`
+    green, `M`/`R`/`C`/`U` yellow, `D` red, and a clean, `??`, or `!!` path
+    uncoloured. A two-column code reads by its worktree half, since the row shows
+    what is on disk: `AM` is yellow and `MD` is red. `status` still speaks about
+    the lock entry and never about git, so it no longer decides the ink.
+    Selection is a background plus a green left bar; `space` and the open
+    section are a dim left bar.
   - No declaration glyph on the row. `declaredBy` is a fact the pane states in
     one line (`declared`), and the list keeps no column for it.
   - Update state is a `↑` in the list's left gutter (column five, where the
@@ -402,15 +403,22 @@ recorded, `dropped` = decided against.
   still commits the final state once at the end: rows, projects, notes, log,
   and `scan: null`.
 
-- **E7 (open).** The grey branch of `healthColor` cannot fire. `skills list
-  --json` reports `tracked`, `untracked`, `modified`, or `missing` (`statusOf`
-  in the CLI), and all four are known, so `status === 'unknown'` only happens if
-  upstream adds a word. Meanwhile the real "git cannot tell" case
-  (`workspace === 'unknown'`: a path outside every repo, or a failed git call)
-  stays uncoloured, and the two causes cannot be told apart. Options: drop the
-  branch and keep red and yellow; point grey at `workspace === 'ignored'`, which
-  is 90 of 113 rows across five projects here, so the default colour would turn
-  grey; or give ignore its own channel at the section header.
+- **E7 (settled).** Grey answers the one question git cannot: a row with no
+  install path. `skills list --json` reports `tracked`, `untracked`, `modified`,
+  or `missing` (`statusOf` in the CLI), all of them known, so the old
+  `status === 'unknown'` branch never fired, and `workspace === 'unknown'` (a
+  path outside every repo, or a failed git call) was the wrong question.
+  - A `missing` row has `path: null`, so `classifyPath` never sees it and there
+    is no `gitCode` to read. `removedSkills` closes that gap off the `D` records
+    `readProjectGit` already collects: a name found there was committed and then
+    deleted, so the row is red; a name absent from it was declared and never
+    landed, so it is grey.
+  - Ignore is not grey. Across five projects here, 90 of 113 rows are
+    `workspace=ignored`, and .gitignore on `.agents/skills` is the expected
+    state, so colouring it would make grey the default ink and drown the rows
+    that do need work.
+  - The row-end git mark is gone. Once colour carries the letters, a second
+    channel printing the same code was the same fact twice.
 
 ## F. Notes
 
