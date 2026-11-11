@@ -11,7 +11,14 @@ import { applyCoveragePlan } from './coverage-apply.js';
 import { agentSkillDirs, scanAgentEntries, type AgentEntryKind } from './layout.js';
 import { listScopeSkills, refreshAll } from './load.js';
 import { mapPool } from './pool.js';
-import { performBatchRemoval, purgeSkillDirectory, replaceScopeSkills, withRemoval } from './removal.js';
+import {
+  performBatchRemoval,
+  purgeSkillDirectory,
+  replaceScopeSkills,
+  withRemoval,
+  withScopeRefresh,
+  type ScopeKey,
+} from './removal.js';
 import { performSync } from './sync.js';
 import {
   applyCheck,
@@ -166,6 +173,44 @@ function Shell(props: {
         notice: prefix ? `${prefix} · ${next.notice}` : next.notice,
       };
     });
+  };
+
+  /**
+   * A command touched these directories and knows it, so re-read only them. One
+   * `list` per scope instead of the full sweep `r` runs, and the rows land in
+   * place, so nothing covers the list.
+   */
+  const refreshScopes = async (
+    job: number,
+    signal: AbortSignal,
+    scopes: readonly ScopeKey[],
+    prefix: string,
+  ): Promise<void> => {
+    if (scopes.length === 0) {
+      setModel((current) => ({ ...current, phase: { type: 'browse' }, notice: prefix }));
+      return;
+    }
+    const landed = await Promise.all(
+      scopes.map(async (scope) => {
+        const result = await listScopeSkills({
+          global: scope.global,
+          cwd: scope.global ? homedir() : (scope.projectPath ?? homedir()),
+          signal,
+        });
+        return { scope, skills: result.skills, error: result.error };
+      }),
+    );
+    if (!alive(job)) return;
+    const failed = landed.find((item) => item.error);
+    // `skillsFromListResult` already names the directory it could not read.
+    const notice = failed ? `${prefix} · ${failed.error}` : prefix;
+    setModel((current) =>
+      withScopeRefresh(
+        current,
+        landed.filter((item) => !item.error).map(({ scope, skills }) => ({ scope, skills })),
+        notice,
+      ),
+    );
   };
 
   const runRefresh = async (): Promise<void> => {
@@ -598,7 +643,7 @@ function Shell(props: {
     if (!alive(job)) return;
     setModel((current) => ({ ...current, logText: outcome.log }));
     const suffix = outcome.errors.length > 0 ? ` — ${outcome.errors[0]}` : '';
-    await finishRefresh(job, signal, `${outcome.notice}${suffix}`);
+    await refreshScopes(job, signal, scopesOf(view.plan.promotes.map((step) => step.skill)), `${outcome.notice}${suffix}`);
   };
 
   const openCoverage = async (snapshot: AppModel): Promise<void> => {
@@ -645,7 +690,7 @@ function Shell(props: {
     if (!alive(job)) return;
     setModel((current) => ({ ...current, logText: notes.join('\n') }));
     const summary = `Coverage: ${created} linked, ${removed} unlinked${notes.length > 0 ? ` — ${notes[0]}` : ''}`;
-    await finishRefresh(job, signal, summary);
+    await refreshScopes(job, signal, scopesOf(view.skills), summary);
   };
 
   const runAdd = async (effect: Extract<Effect, { type: 'add' }>): Promise<void> => {
@@ -662,7 +707,8 @@ function Shell(props: {
     });
     if (!alive(job) || result.aborted) return;
     const prefix = result.code === 0 ? 'Added' : firstLine(result.stderr || result.stdout) || 'Add failed';
-    await finishRefresh(job, signal, prefix);
+    const scope: ScopeKey = { global: effect.global, projectPath: effect.global ? null : effect.cwd };
+    await refreshScopes(job, signal, [scope], prefix);
   };
 
   const refreshRef = useRef(runRefresh);
@@ -750,6 +796,19 @@ function toKey(input: string, key: Partial<KeyInfo>): KeyPress {
       meta: Boolean(key.meta),
     },
   };
+}
+
+/** The directories a set of rows lives in, deduplicated. */
+function scopesOf(skills: readonly SkillRow[]): ScopeKey[] {
+  const seen = new Map<string, ScopeKey>();
+  for (const skill of skills) {
+    const scope: ScopeKey = {
+      global: skill.scope === 'global',
+      projectPath: skill.scope === 'project' ? skill.projectPath : null,
+    };
+    seen.set(scope.global ? 'global' : (scope.projectPath ?? ''), scope);
+  }
+  return [...seen.values()];
 }
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {

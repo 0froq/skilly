@@ -7,6 +7,7 @@ import {
   clampSelection,
   compareSkills,
   entryIndexOf,
+  pruneUpdates,
   selectedSkill,
   selectedSkills,
   type AppModel,
@@ -53,6 +54,44 @@ export function replaceScopeSkills(
   next: readonly SkillRow[],
 ): SkillRow[] {
   return [...skills.filter((skill) => !inRemovalScope(skill, scope)), ...next].sort(compareSkills);
+}
+
+/** A directory whose rows a command just rewrote. */
+export interface ScopeKey {
+  global: boolean;
+  projectPath: string | null;
+}
+
+/**
+ * Put the rows of the scopes a command touched back on screen without taking the
+ * screen away: the cursor keeps its skill, answers outside those scopes survive,
+ * marks stay. A command knows which scopes it changed, so it never needs the
+ * full sweep `r` runs.
+ */
+export function withScopeRefresh(
+  model: AppModel,
+  landed: readonly { scope: ScopeKey; skills: readonly SkillRow[] }[],
+  notice: string,
+): AppModel {
+  const previous = selectedSkill(model);
+  const skills = landed.reduce(
+    (rows, item) => replaceScopeSkills(rows, item.scope, item.skills),
+    model.skills,
+  );
+  let next: AppModel = {
+    ...model,
+    phase: { type: 'browse' },
+    skills,
+    updates: pruneUpdates(skills, model.updates),
+    notice,
+    scan: null,
+  };
+  next = clampSelection(next);
+  if (previous) {
+    const index = entryIndexOf(next, previous.id);
+    if (index >= 0) next = { ...next, selected: index };
+  }
+  return next;
 }
 
 export function removalHint(output: string): string | null {

@@ -4,13 +4,14 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, readlink, symlink, unlink, writ
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { skillId, type SkillRow } from './model.js';
+import { initialModel, listEntries, selectedSkill, skillId, type SkillRow } from './model.js';
 import {
   performRemoval,
   removalHint,
   removalTargets,
   replaceScopeSkills,
   unlinkCanonicalSkillSymlink,
+  withScopeRefresh,
   type RemovalCall,
 } from './removal.js';
 import type { SkillsResult } from './skills-cli.js';
@@ -35,6 +36,38 @@ function row(name: string, scope: 'global' | 'project', projectPath: string | nu
     workspace: 'unknown',
   };
 }
+
+test('a scope refresh replaces one directory and leaves the rest of the screen alone', () => {
+  const global = row('a', 'global', null);
+  const project = row('p', 'project', '/work/app');
+  const base = { ...initialModel('/work/app'), skills: [global, project], marked: [global.id], notice: 'Adding…', phase: { type: 'busy' as const } };
+  // A section header sits above each scope, so the cursor index is not the row index.
+  const selected = listEntries(base).findIndex((entry) => entry.kind === 'skill' && entry.skill.id === project.id);
+  const model = { ...base, selected };
+
+  const next = withScopeRefresh(
+    model,
+    // What `add` looks like: the old rows come back, one new row joins them.
+    [{ scope: { global: false, projectPath: '/work/app' }, skills: [project, row('q', 'project', '/work/app')] }],
+    'Added',
+  );
+
+  assert.equal(next.notice, 'Added');
+  assert.equal(next.phase.type, 'browse');
+  // The untouched scope survives, and the touched one is exactly what came back.
+  assert.deepEqual(next.skills.map((skill) => skill.name), ['a', 'p', 'q']);
+  // Marks and the cursor stay where the user left them.
+  assert.deepEqual(next.marked, [global.id]);
+  assert.equal(selectedSkill(next)?.id, project.id);
+});
+
+test('a scope refresh with no answer only updates the notice', () => {
+  const global = row('a', 'global', null);
+  const model = { ...initialModel('/work/app'), skills: [global], notice: 'Add failed' };
+  const next = withScopeRefresh(model, [], 'Add failed · could not verify');
+  assert.equal(next.notice, 'Add failed · could not verify');
+  assert.deepEqual(next.skills.map((skill) => skill.name), ['a']);
+});
 
 function result(partial: Partial<SkillsResult> & Pick<SkillsResult, 'stdout'>): SkillsResult {
   return {
