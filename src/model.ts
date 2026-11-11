@@ -337,6 +337,18 @@ export function compareSkills(a: SkillRow, b: SkillRow): number {
   return a.name.localeCompare(b.name);
 }
 
+/**
+ * The `selected` index that points at a skill row. `selected` indexes the drawn
+ * list, which carries a section header per scope, so a plain array position
+ * would land the cursor on the wrong row.
+ */
+export function entryIndexOf(
+  model: Pick<AppModel, 'skills' | 'scope' | 'query' | 'leftover'>,
+  id: string,
+): number {
+  return listEntries(model).findIndex((entry) => entry.kind === 'skill' && entry.skill.id === id);
+}
+
 export function withRefresh(model: AppModel, data: RefreshResult): AppModel {
   if (data.aborted) return model;
   const previous = selectedSkill(model);
@@ -360,7 +372,7 @@ export function withRefresh(model: AppModel, data: RefreshResult): AppModel {
   };
   next = clampSelection(next);
   if (previous) {
-    const index = visibleSkills(next).findIndex((skill) => skill.id === previous.id);
+    const index = entryIndexOf(next, previous.id);
     if (index >= 0) next = { ...next, selected: index };
   }
   return next;

@@ -6,9 +6,9 @@ import { skillsFromListResult } from './load.js';
 import {
   clampSelection,
   compareSkills,
+  entryIndexOf,
   selectedSkill,
   selectedSkills,
-  visibleSkills,
   type AppModel,
   type SkillRow,
 } from './model.js';
@@ -173,11 +173,11 @@ export function withRemoval(model: AppModel, outcome: RemovalOutcome): AppModel 
   }
   const firstLeftover = outcome.leftover[0];
   if (firstLeftover) {
-    const index = visibleSkills(next).findIndex((row) => row.id === firstLeftover.id);
+    const index = entryIndexOf(next, firstLeftover.id);
     if (index >= 0) return { ...next, selected: index };
   }
   if (!previous) return next;
-  const index = visibleSkills(next).findIndex((skill) => skill.id === previous.id);
+  const index = entryIndexOf(next, previous.id);
   if (index >= 0) return { ...next, selected: index };
   return next;
 }
