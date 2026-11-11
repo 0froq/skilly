@@ -6,7 +6,14 @@ import { buildListArgs } from './commands.js';
 import { readConfig } from './config.js';
 import { discoverProjects } from './discover.js';
 import { inspectLayout } from './layout.js';
-import { classifyPath, isInstalledSkillPath, readProjectGit, relativeToProject, type ProjectGit } from './gitstate.js';
+import {
+  classifyPath,
+  isInstalledSkillPath,
+  readProjectGit,
+  relativeToProject,
+  removedSkills,
+  type ProjectGit,
+} from './gitstate.js';
 import {
   classifyDeclaredBy,
   compareSkills,
@@ -190,8 +197,9 @@ async function finishTask(
     const rows = [...usable, ...uninstalledDeclarations(declared, usable)];
     const skipped = parsed.length - usable.length;
     const git = projectPath ? await readProjectGit(projectPath) : null;
+    const removed = new Set([...removedSkills(git)].map(skillKey));
     const declarations = await readDeclarations(task, git);
-    const skills = await Promise.all(rows.map((skill) => toRow(skill, task, git, declarations)));
+    const skills = await Promise.all(rows.map((skill) => toRow(skill, task, git, declarations, removed)));
     const count = `${skills.length} skill${skills.length === 1 ? '' : 's'}${
       skipped > 0 ? ` (ignored ${skipped} outside skill dirs)` : ''
     }`;
@@ -314,6 +322,8 @@ async function toRow(
   task: ListTask,
   git: ProjectGit | null,
   declarations: Declarations,
+  /** Names git recorded as deleted, keyed by `skillKey`. See `removedSkills`. */
+  removed: ReadonlySet<string>,
 ): Promise<SkillRow> {
   const projectPath = task.global ? null : task.projectPath;
   const scope = task.global ? 'global' : 'project';
@@ -346,6 +356,8 @@ async function toRow(
     lockState: declarations.lockState,
     lockCode: declarations.lockCode,
     workspace: state?.workspace ?? 'unknown',
-    gitCode: state?.code ?? null,
+    // A missing row has no path to classify, so the deletion record is its only
+    // porcelain code. Without one it stays null and reads as grey.
+    gitCode: state?.code ?? (skill.path === null && removed.has(skillKey(skill.name)) ? ' D' : null),
   };
 }

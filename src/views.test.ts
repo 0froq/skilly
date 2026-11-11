@@ -5,7 +5,7 @@ import {
   agentStateLabel,
   declaredDetail,
   gitCodeLabel,
-  gitMark,
+  gitTint,
   gitTrackedNote,
   healthColor,
   removeConfirmation,
@@ -46,12 +46,39 @@ test('the detail pane names the declaring file', () => {
   assert.equal(declaredDetail(row({ name: 'demo', scope: 'global' })), 'no install info');
 });
 
-test('colour is health only: missing, dirty, unknown, everything else quiet (A)', () => {
-  assert.equal(healthColor(row({ name: 'a', scope: 'global', workspace: 'dirty' })), 'yellow');
-  assert.equal(healthColor(row({ name: 'a', scope: 'global', status: 'missing', workspace: 'dirty' })), 'red');
-  assert.equal(healthColor(row({ name: 'a', scope: 'global', status: 'unknown' })), 'gray');
-  assert.equal(healthColor(row({ name: 'a', scope: 'global', source: null })), undefined);
-  assert.equal(healthColor(row({ name: 'a', scope: 'global', workspace: 'visible' })), undefined);
+test('colour reads git letters, and grey means the install never landed', () => {
+  const tint = (gitCode: string | null) => gitTint(gitCode);
+
+  // Git's letters, in both columns.
+  assert.equal(tint('A '), 'green');
+  assert.equal(tint('M '), 'yellow');
+  assert.equal(tint(' M'), 'yellow');
+  assert.equal(tint('MM'), 'yellow');
+  assert.equal(tint('R '), 'yellow');
+  assert.equal(tint(' D'), 'red');
+  assert.equal(tint('D '), 'red');
+  // The worktree column wins: added then edited is a modification, edited then
+  // deleted is a deletion.
+  assert.equal(tint('AM'), 'yellow');
+  assert.equal(tint('MD'), 'red');
+  assert.equal(tint('AD'), 'red');
+  // Clean, untracked, ignored, and unknown paths keep the terminal's own ink.
+  assert.equal(tint(''), undefined);
+  assert.equal(tint('??'), undefined);
+  assert.equal(tint('!!'), undefined);
+  assert.equal(tint(null), undefined);
+
+  // A row with a path is coloured only by that path.
+  assert.equal(healthColor(row({ name: 'a', scope: 'project', gitCode: 'A ' })), 'green');
+  assert.equal(healthColor(row({ name: 'a', scope: 'project', gitCode: ' M' })), 'yellow');
+  assert.equal(healthColor(row({ name: 'a', scope: 'project', gitCode: '' })), undefined);
+  // A declaration that never reached disk is grey, unless git remembers deleting it.
+  assert.equal(healthColor(row({ name: 'a', scope: 'project', path: null, status: 'missing' })), 'gray');
+  assert.equal(
+    healthColor(row({ name: 'a', scope: 'project', path: null, status: 'missing', gitCode: ' D' })),
+    'red',
+  );
+
   assert.equal(updateMark(true), '↑');
   assert.equal(updateMark(false), '');
 });
@@ -103,21 +130,6 @@ test('the detail pane prints git\'s own code for the install path', () => {
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: 'MM' })), 'MM');
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '' })), 'clean');
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'global', gitCode: null })), '—');
-});
-
-test('the row only marks a tracked path that drifted (A)', () => {
-  const mark = (gitCode: string | null) => gitMark(row({ name: 'a', scope: 'project', gitCode }));
-
-  // Untracked and ignored install paths are the expected state, not a problem.
-  assert.equal(mark('??'), '');
-  assert.equal(mark('!!'), '');
-  assert.equal(mark(''), '');
-  assert.equal(mark(null), '');
-  // A tracked path that changed is the only thing worth a code on the row.
-  assert.equal(mark(' M'), 'M');
-  assert.equal(mark('M '), 'M');
-  assert.equal(mark('MM'), 'MM');
-  assert.equal(mark('R '), 'R');
 });
 
 test('the remove prompt names what comes back (A1)', () => {

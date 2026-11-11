@@ -129,6 +129,29 @@ export function classifyPath(relPath: string, projectGit: ProjectGit | null): Pa
   return { workspace, code, tracked, dirty, untracked, ignored };
 }
 
+/**
+ * Skill names whose install path git tracked in HEAD and the worktree lost, read
+ * off the `D` records `readProjectGit` already collected.
+ *
+ * A row with no path of its own (`status=missing`) has no `gitCode` to classify,
+ * so this set is the only way to tell "was committed, then deleted" from "never
+ * committed at all". The second case is the normal one under C9.
+ */
+export function removedSkills(projectGit: ProjectGit | null): Set<string> {
+  const names = new Set<string>();
+  if (!projectGit) return names;
+  for (const entry of projectGit.entries) {
+    if (entry.code[0] !== 'D' && entry.code[1] !== 'D') continue;
+    for (const root of INSTALL_ROOTS) {
+      if (!entry.path.startsWith(`${root}/`)) continue;
+      const name = entry.path.slice(root.length + 1).split('/')[0];
+      if (name) names.add(name);
+      break;
+    }
+  }
+  return names;
+}
+
 /** Project-relative path for an absolute skill path, or null when outside the project. */
 export function relativeToProject(projectPath: string, absPath: string | null): string | null {
   if (!absPath) return null;

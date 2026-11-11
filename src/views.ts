@@ -18,21 +18,25 @@ export function declaredDetail(skill: SkillRow): string {
   }
 }
 
+/** The four inks a row can carry. Green, yellow, and red are git's own letters. */
+export type RowColor = 'red' | 'yellow' | 'green' | 'gray';
+
 /**
- * Colour is health only: broken, dirty, unknown. A healthy row stays uncoloured,
- * and every other dimension (declaration, update, upstream) uses a glyph instead.
+ * The row's ink: git's letters when the path is on disk, grey when a declaration
+ * never made it there.
  *
- * `status` is upstream's word for the lock entry, so `missing` here means the
- * lock or a dependency names a skill with nothing on disk. Git reaches the row
- * through `workspace` (yellow) and the row-end mark, never through `status`.
+ * A row with a path is coloured only by what git says about that path, so a
+ * clean, untracked, or ignored install stays in the terminal's own ink. A row
+ * with no path cannot be classified that way: it goes red when `removedSkills`
+ * found a `D` record for its name (committed, then deleted), and grey otherwise
+ * (declared, never committed, or ignored).
  */
 export function healthColor(
-  skill: Pick<SkillRow, 'status' | 'workspace'>,
-): 'red' | 'yellow' | 'gray' | undefined {
-  if (skill.status === 'missing') return 'red';
-  if (skill.workspace === 'dirty') return 'yellow';
-  if (skill.status === 'unknown') return 'gray';
-  return undefined;
+  skill: Pick<SkillRow, 'status' | 'gitCode'>,
+): RowColor | undefined {
+  const tint = gitTint(skill.gitCode);
+  if (skill.status === 'missing') return tint === 'red' ? 'red' : 'gray';
+  return tint;
 }
 
 /** An update is not health, so it marks the name instead of colouring the row. */
@@ -85,18 +89,24 @@ export function gitCodeLabel(skill: Pick<SkillRow, 'gitCode'>): string {
   return code.length > 0 ? code : 'clean';
 }
 
-/** Two cells: the longest porcelain codes are `MM`, `UU`, `AM`, `RM`. */
-export const GIT_MARK_WIDTH = 2;
-
 /**
- * The row-level git mark. Only a path git already tracks and now sees drift
- * earns one: an untracked or ignored install path is the expected state (C9),
- * so `??` and `!!` stay silent. The code itself is porcelain, never a glyph.
+ * Colour follows git's own letters, not a health verdict: `A` added, `M` or `R`
+ * modified, `D` deleted, nothing for a clean, untracked, or ignored path.
+ *
+ * The worktree column wins over the index column, because the row shows what is
+ * on disk: `AM` (added, then edited) reads as a modification and `MD` (edited,
+ * then deleted) reads as a deletion. Git leaves a column blank when it has
+ * nothing to say about that side, hence the fallback.
  */
-export function gitMark(skill: Pick<SkillRow, 'gitCode'>): string {
-  const code = skill.gitCode?.trim() ?? '';
-  if (code === '' || code === '??' || code === '!!') return '';
-  return code;
+export function gitTint(code: string | null): RowColor | undefined {
+  if (!code) return undefined;
+  const index = code[0] ?? ' ';
+  const work = code[1] ?? ' ';
+  const lead = work !== ' ' && work !== '?' && work !== '!' ? work : index;
+  if (lead === 'D') return 'red';
+  if (lead === 'A') return 'green';
+  if (lead === 'M' || lead === 'R' || lead === 'C' || lead === 'U') return 'yellow';
+  return undefined;
 }
 
 export function gitTrackedNote(skill: SkillRow): string | null {

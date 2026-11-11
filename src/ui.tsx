@@ -25,9 +25,7 @@ import {
   agentStateLabel,
   conflictKey,
   declaredDetail,
-  GIT_MARK_WIDTH,
   gitCodeLabel,
-  gitMark,
   gitTrackedNote,
   healthColor,
   promoteKey,
@@ -567,9 +565,7 @@ function SkillLine(props: {
   spin: string | null;
   inSection: boolean;
 }) {
-  // The git mark keeps a fixed slot so every name ends on the same column.
-  const git = gitMark(props.skill);
-  const name = clipEnd(props.skill.name, Math.max(1, props.width - 6 - GIT_MARK_WIDTH - 1));
+  const name = clipEnd(props.skill.name, Math.max(1, props.width - 7));
   const color = props.selected ? CURRENT.fg : healthColor(props.skill);
   // One slot, one meaning: an answer if there is one, a spinner while not.
   const glyph = updateMark(props.outdated) || props.spin || ' ';
@@ -582,8 +578,7 @@ function SkillLine(props: {
       <Text color={barColor}>{bar}</Text>
       {'   '}
       <Text color={gutterColor(props)}>{glyph}</Text>
-      {` ${padTo(name, props.width - 6 - GIT_MARK_WIDTH - 1)}`}
-      <Text color={props.selected ? CURRENT.fg : LIG.dim}>{` ${padTo(git, GIT_MARK_WIDTH)}`}</Text>
+      {` ${padTo(name, props.width - 7)}`}
     </Text>
   );
 }
