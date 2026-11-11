@@ -187,9 +187,9 @@ test('selecting a section header marks the whole section', () => {
     model.skills.filter((skill) => model.marked.includes(skill.id)).map((skill) => skill.name);
   const marked = reduceKey(start, press(' ')).model;
   assert.deepEqual(names(marked), ['alpha', 'beta']);
-  assert.equal(marked.selected, 3, 'cursor skips to the next section header');
-  const all = reduceKey(marked, press(' ')).model;
-  assert.deepEqual(names(all), ['alpha', 'beta', 'gamma']);
+  assert.equal(marked.selected, 0, 'marking leaves the cursor where it is');
+  const again = reduceKey(marked, press(' ')).model;
+  assert.deepEqual(names(again), [], 'a second press unmarks the section');
 });
 
 test('a header cursor removes every skill skilly owns in its section', () => {

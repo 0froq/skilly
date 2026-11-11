@@ -464,14 +464,9 @@ function toggleMark(model: AppModel): KeyResult {
     if (allMarked) marked.delete(skill.id);
     else marked.add(skill.id);
   }
-  const entries = listEntries(model);
-  const onHeader = entries[model.selected]?.kind === 'header';
-  // Marking a whole section jumps to the next one instead of its first skill.
-  const ahead = onHeader
-    ? entries.findIndex((entry, index) => index > model.selected && entry.kind === 'header')
-    : model.selected + 1;
-  const selected = ahead < 0 ? model.selected : Math.min(entries.length - 1, ahead);
-  return none({ ...model, marked: [...marked], selected });
+  // Marking never moves the cursor. It used to step down a row, which marked one
+  // row too many whenever a press landed where the user did not expect it.
+  return none({ ...model, marked: [...marked] });
 }
 
 function startRemove(model: AppModel): KeyResult {
