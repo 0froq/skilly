@@ -92,8 +92,10 @@ const slots = [
       <p>
         Everything that is not a git letter lives in the detail pane: agent links, lock state, and
         what declares the skill at all (<code>package.json</code>, or the lock alone), one line per
-        fact. The pane also prints the raw porcelain code, so a row tinted yellow on an
-        <code>MM</code> can be read down to which half changed. A package skill that is installed is a
+        fact. The pane also prints the porcelain code with both columns kept, so a row
+        tinted yellow on an <code>MM</code> can be read down to which half changed, and a
+        blank column shows as <code>_</code>: <code>_D</code> is a worktree deletion,
+        <code>D_</code> an index one. A package skill that is installed is a
         symlink and a lock-only skill is a copied directory, so a <code>layout</code> line would repeat
         what the pane already implies, and it does not exist.
       </p>

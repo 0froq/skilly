@@ -83,7 +83,7 @@ project_globs = ["~/code/0froq/**"]
 
 `status` 是上游对 lock 条目的说法，不是 git：`tracked` 只表示 `skills-lock.json` 里有这条，`untracked` 表示没有，`missing` 表示 lock 里有但盘上没有。git 那边只有 `workspace` 和 `gitCode`。两个 `tracked` 互不相干，所以「lock 里有、目录被 ignore」会同时是 `status=tracked` 和 `workspace=ignored`。
 
-只有上了色的行才特殊，其余行安静，这样一屏里 git 有话说的地方才找得出来。声明来源（`package.json` / `skills-lock.json`）、git 分类、lock 自己的 git 码、agent 链接、lock 归属都在详情页各占一行。列表里不占列：装过的包必然是 symlink，canonical 目录必然是 `skills add` 装进来的，路径没了本来就是灰行或红行。
+只有上了色的行才特殊，其余行安静，这样一屏里 git 有话说的地方才找得出来。声明来源（`package.json` / `skills-lock.json`）、git 分类、lock 自己的 git 码、agent 链接、lock 归属都在详情页各占一行。详情页的 git 码保留两位，git 空着的那列写成 `_`，所以 `_D`（工作区删了）和 `D_`（索引里删了）分得开。列表里不占列：装过的包必然是 symlink，canonical 目录必然是 `skills add` 装进来的，路径没了本来就是灰行或红行。
 
 依赖扫描从项目根开始。monorepo 里技能只挂在子包依赖上时，要 `skills-npm.config.ts` 里写 `recursive: true` 才会跟着扫，`S` 也会带同样的 `-r` 给 `experimental_sync`。
 

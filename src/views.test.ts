@@ -126,7 +126,11 @@ test('a row says it is being checked while the check is running', () => {
 test('the detail pane prints git\'s own code for the install path', () => {
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '??' })), '??');
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '!!' })), '!!');
-  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: 'M ' })), 'M');
+  // A blank column keeps its place, so the two halves stay readable.
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: 'M ' })), 'M_');
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: ' M' })), '_M');
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: ' D' })), '_D');
+  assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: 'D ' })), 'D_');
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: 'MM' })), 'MM');
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'project', gitCode: '' })), 'clean');
   assert.equal(gitCodeLabel(row({ name: 'a', scope: 'global', gitCode: null })), '—');

@@ -82,10 +82,14 @@ export function updateConfirmation(subject: string): string[] {
  * The install path in git's own words (E2): `??` untracked, `!!` ignored,
  * `A`/`M`/`MM`/`D` for a pending change, `clean` when it is committed and
  * unchanged, `—` when git said nothing about the path.
+ *
+ * A blank column becomes `_`, so `_D` (deleted in the worktree) and `D_`
+ * (deleted in the index) stay distinguishable. Trimming both to `D` drops the
+ * one bit the code is there to carry.
  */
 export function gitCodeLabel(skill: Pick<SkillRow, 'gitCode'>): string {
   if (skill.gitCode === null) return '—';
-  const code = skill.gitCode.trim();
+  const code = skill.gitCode.replace(/ /g, '_');
   return code.length > 0 ? code : 'clean';
 }
 
