@@ -566,7 +566,7 @@ function SkillLine(props: {
   inSection: boolean;
 }) {
   const name = clipEnd(props.skill.name, Math.max(1, props.width - 7));
-  const color = props.selected ? CURRENT.fg : healthColor(props.skill);
+  const color = props.selected ? CURRENT.fg : healthColor(props.skill) ?? LIG.text;
   // One slot, one meaning: an answer if there is one, a spinner while not.
   const glyph = updateMark(props.outdated) || props.spin || ' ';
   // The left bar alone says why a row stands out: cursor, space mark, section member.

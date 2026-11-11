@@ -11,7 +11,10 @@
  * for the space mark and the open section.
  *
  * `plain` is LiG's foreground, for text that has to sit inside a green line
- * without becoming green (the global lock mark).
+ * without becoming green (the global lock mark). `text` is one step brighter
+ * than that, because `blackBright` is the grey a row turns when a declaration
+ * never landed, and next to the terminal's own foreground it was hard to tell
+ * the two apart.
  */
 import type { TerminalBackground } from './termbg.js';
 
@@ -24,6 +27,7 @@ const DARK = {
     type: 'blueBright',
     action: '#e6964f',
     strong: 'whiteBright',
+    text: 'whiteBright',
     plain: '#b9b7b2',
   },
   current: { bg: '#272622', fg: '#f4f2ec', bar: '#2f2e2a' },
@@ -38,6 +42,7 @@ const LIGHT = {
     type: 'blue',
     action: '#cc7200',
     strong: 'whiteBright',
+    text: 'black',
     plain: '#5f5d59',
   },
   current: { bg: '#e4e2dc', fg: '#2f2e2a', bar: '#cccac5' },
