@@ -107,6 +107,26 @@ test('U asks once when a lock in HEAD is in the way', () => {
   assert.equal(reduceKey(asked.model, press('y')).effect.type, 'update-all');
 });
 
+test('a running command keeps the keys that only move the cursor', () => {
+  const alpha = row({ name: 'alpha', scope: 'project', status: 'tracked', projectPath: '/work/app' });
+  const beta = row({ name: 'beta', scope: 'project', status: 'tracked', projectPath: '/work/app' });
+  const running = { ...model([alpha, beta]), phase: { type: 'busy' as const } };
+
+  const down = reduceKey(running, press('j'));
+  assert.equal(down.model.phase.type, 'busy', 'the command keeps its lock');
+  assert.notEqual(down.model.selected, running.selected);
+
+  // The cursor starts on the section header, so step onto a row before marking.
+  const marked = reduceKey(down.model, press(' '));
+  assert.equal(marked.model.marked.length, 1, 'marking is local, so it stays open');
+  assert.equal(marked.model.phase.type, 'busy');
+
+  assert.equal(reduceKey(running, press('d')).effect.type, 'none', 'no second command while one runs');
+  assert.equal(reduceKey(running, press('u')).effect.type, 'none');
+  assert.equal(reduceKey(running, press('r')).effect.type, 'none');
+  assert.equal(reduceKey(running, press('a')).effect.type, 'none');
+});
+
 test('a lock that is only in the working tree asks nothing', () => {
   const loose = row({ name: 'delta', scope: 'project', status: 'tracked', projectPath: '/work/app' });
   const result = reduceKey(model([loose]), press('u'));

@@ -109,16 +109,18 @@ export function reduceKey(model: AppModel, press: KeyPress): KeyResult {
 
 function lockedKey(model: AppModel, press: KeyPress): KeyResult {
   if (press.input === 'q' || (press.key.ctrl && press.input === 'c')) return quit(model);
-  // Reading what the command printed is the one thing a running command allows:
-  // it is how you tell a slow install from a hung one.
+  // Reading what the command printed is how you tell a slow install from a hung
+  // one, and the keys below only change what is on screen, so both stay open.
   if (press.input === 'l') return openLog(model);
-  return none(model);
+  return localKey(model, press) ?? none(model);
 }
 
-function browseKey(model: AppModel, press: KeyPress): KeyResult {
+/**
+ * Cursor moves, scope cycling, marks: everything that changes the picture and
+ * nothing else. A running command keeps them.
+ */
+function localKey(model: AppModel, press: KeyPress): KeyResult | null {
   const { input, key } = press;
-  if (input === 'q' || (key.ctrl && input === 'c')) return quit(model);
-  if (key.escape && model.marked.length > 0) return none({ ...model, marked: [] });
   if (key.upArrow || input === 'k') return move(model, -1);
   if (key.downArrow || input === 'j') return move(model, 1);
   if (key.pageUp || (key.ctrl && input === 'u')) return move(model, -10);
@@ -131,6 +133,16 @@ function browseKey(model: AppModel, press: KeyPress): KeyResult {
   if (input === '\t' || key.tab) return cycle(model, key.shift ? -1 : 1);
   if (input === 'f') return cycle(model, 1);
   if (input === 'F') return cycle(model, -1);
+  if (input === ' ') return toggleMark(model);
+  if (key.escape && model.marked.length > 0) return none({ ...model, marked: [] });
+  return null;
+}
+
+function browseKey(model: AppModel, press: KeyPress): KeyResult {
+  const { input, key } = press;
+  if (input === 'q' || (key.ctrl && input === 'c')) return quit(model);
+  const local = localKey(model, press);
+  if (local) return local;
   if (input === '/') return none({ ...model, phase: { type: 'filter', before: model.query } });
   if (input === 'r') return busy(model, 'Refreshing…', { type: 'refresh' });
   // The check keeps the list: every row spins in its gutter until its answer
