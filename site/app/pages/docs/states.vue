@@ -4,6 +4,7 @@ useHead({ title: 'states' })
 const slots = [
   ['cursor', 'exactly one row', 'left bar, terminal green'],
   ['marked', 'on or off', 'left bar, dim'],
+  ['marked + cursor', 'both at once', 'left bar, full block, terminal green'],
   ['section', 'row sits in the open directory', 'left bar, dim'],
   ['update', 'current / outdated / not checked / checking', '↑ in the left gutter, yellow when the update asks first, a spinner until the check answers'],
   ['health', 'added / modified / deleted / declared but never installed', 'name colour: green, yellow, red, grey'],
@@ -48,6 +49,7 @@ const slots = [
           <div class="tr tr--active">
             <span class="bar bar--focus">▌</span><span class="gutter">    </span><span class="name">writing-plans</span>
           </div>
+          <div class="tr tr--active"><span class="bar bar--focus">█</span><span class="gutter">    </span><span class="name">marked, cursor on it</span></div>
           <div class="tr"><span class="bar bar--section">▌</span><span class="gutter">    </span><span class="name">brainstorming</span></div>
           <div class="tr"><span class="bar"> </span><span class="gutter">   ↑</span><span class="name">outdated-copy</span></div>
           <div class="tr"><span class="bar"> </span><span class="gutter">   ⠋</span><span class="name">still-checking</span></div>

@@ -570,9 +570,12 @@ function SkillLine(props: {
   const color = props.selected ? CURRENT.fg : healthColor(props.skill) ?? LIG.text;
   // One slot, one meaning: an answer if there is one, a spinner while not.
   const glyph = updateMark(props.outdated) || props.spin || ' ';
-  // The left bar alone says why a row stands out: cursor, space mark, section member.
-  // fzf's pointer carries `fg+` like the text beside it, so the cursor row is one ink.
-  const bar = props.selected || props.marked || props.inSection ? '▌' : ' ';
+  // The left bar answers two questions at once: the half block says the row is
+  // marked, a member of the open section, or under the cursor, and the full block
+  // is only drawn when the cursor sits on a marked row, so a mark that a bulk
+  // action will hit is visible without reading the background.
+  const bar =
+    props.marked && props.selected ? '█' : props.selected || props.marked || props.inSection ? '▌' : ' ';
   const barColor = props.selected ? CURRENT.fg : props.marked || props.inSection ? CURRENT.bar : undefined;
   return (
     <Text wrap="truncate" bold={props.selected} backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
