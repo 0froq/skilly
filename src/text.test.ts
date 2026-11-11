@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clipEnd, clipStart, displayWidth, padTo, stripNpmNoise } from './text.js';
+import { clipEnd, clipStart, displayWidth, lastLine, padTo, stripNpmNoise } from './text.js';
 
 test('npm warn and notice lines are hidden from the scan log', () => {
   const noisy = [
@@ -35,4 +35,11 @@ test('clip measures cells, so wide characters do not overflow', () => {
   assert.equal(clipEnd('技能技能技能', 5), '技能…');
   assert.equal(displayWidth(clipEnd('alpha beta', 6)), 6);
   assert.equal(clipStart('技能技能技能', 5), '…技能');
+});
+
+test('the last line skips trailing blanks and colour, so a running command shows where it is', () => {
+  assert.equal(lastLine('one\ntwo\n\n  \n'), 'two');
+  assert.equal(lastLine('\x1b[32mresolved 3 packages\x1b[0m\n'), 'resolved 3 packages');
+  assert.equal(lastLine(''), '');
+  assert.equal(lastLine('   \n\n'), '');
 });

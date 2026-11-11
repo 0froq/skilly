@@ -18,7 +18,7 @@ import {
 } from './model.js';
 import { removalTargets } from './reduce.js';
 import { scopeChoices } from './targets.js';
-import { clipEnd, clipStart, displayWidth, padTo, shortenPath, stripNpmNoise, tailLines } from './text.js';
+import { clipEnd, clipStart, displayWidth, lastLine, padTo, shortenPath, stripNpmNoise, tailLines } from './text.js';
 import { CURRENT, LIG } from './theme.js';
 import {
   agentStateColor,
@@ -376,7 +376,9 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
   const listHeight = stacked ? Math.max(4, Math.floor(bodyHeight * 0.5)) : bodyHeight;
   const visible = visibleSkills(model);
   const scanning = model.scan !== null;
-  const spin = useSpinner(scanning || visible.some((skill) => checkPending(model, skill)));
+  const spin = useSpinner(
+    scanning || model.phase.type === 'busy' || visible.some((skill) => checkPending(model, skill)),
+  );
   const entry = selectedEntry(model);
   const selected = selectedSkill(model);
   const inner = Math.max(1, listHeight - 2);
@@ -763,8 +765,14 @@ function Footer(props: { model: AppModel; columns: number; selected: SkillRow | 
     );
   }
   if (props.model.phase.type === 'busy') {
-    // A command holds every key but quit, so the key hints would lie.
-    return <Text> </Text>;
+    // A command holds every key but `l` and quit, so only those are offered, and
+    // the last line it printed keeps a slow install from looking frozen.
+    const tail = lastLine(props.model.logText) || props.model.notice;
+    return (
+      <Text color="gray" wrap="truncate">
+        {clipEnd(`${props.spin} ${tail}  l output · q quit`, props.columns)}
+      </Text>
+    );
   }
   let text = FOOTER;
   if (props.model.phase.type === 'filter') text = `filter: ${props.model.query}   enter apply · esc cancel`;

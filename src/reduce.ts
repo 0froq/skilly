@@ -109,6 +109,9 @@ export function reduceKey(model: AppModel, press: KeyPress): KeyResult {
 
 function lockedKey(model: AppModel, press: KeyPress): KeyResult {
   if (press.input === 'q' || (press.key.ctrl && press.input === 'c')) return quit(model);
+  // Reading what the command printed is the one thing a running command allows:
+  // it is how you tell a slow install from a hung one.
+  if (press.input === 'l') return openLog(model);
   return none(model);
 }
 

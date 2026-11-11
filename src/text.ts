@@ -99,6 +99,16 @@ export function firstLine(text: string): string {
   return line?.trim() ?? '';
 }
 
+/** The last line with something on it, so a running command can show where it is. */
+export function lastLine(text: string): string {
+  const lines = stripAnsi(text).split('\n');
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = (lines[index] ?? '').trim();
+    if (line.length > 0) return line;
+  }
+  return '';
+}
+
 export function isNpmNoiseLine(line: string): boolean {
   const plain = stripAnsi(line).trim();
   return /^npm (?:warn|notice)\b/i.test(plain);
