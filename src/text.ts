@@ -49,6 +49,35 @@ export function padTo(text: string, width: number): string {
   return pad > 0 ? text + ' '.repeat(pad) : text;
 }
 
+/**
+ * Breaks text into lines that fit `width` cells, at spaces where it can and
+ * mid-word where it must. A description that runs past the pane is read in full
+ * instead of being clipped with an ellipsis.
+ */
+export function wrapText(text: string, width: number): string[] {
+  const limit = Math.max(1, width);
+  const rows: string[] = [];
+  for (const source of stripAnsi(text).split('\n')) {
+    let rest = source.trim();
+    while (displayWidth(rest) > limit) {
+      let head = '';
+      let used = 0;
+      for (const char of rest) {
+        const next = charWidth(char);
+        if (used + next > limit) break;
+        head += char;
+        used += next;
+      }
+      const space = head.lastIndexOf(' ');
+      const cut = space > 0 ? space : head.length;
+      rows.push(rest.slice(0, cut).trimEnd());
+      rest = rest.slice(cut).trimStart();
+    }
+    rows.push(rest);
+  }
+  return rows;
+}
+
 export function clipEnd(text: string, max: number): string {
   if (max <= 0) return '';
   if (displayWidth(text) <= max) return text;

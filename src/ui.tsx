@@ -18,7 +18,17 @@ import {
 } from './model.js';
 import { removalTargets } from './reduce.js';
 import { scopeChoices } from './targets.js';
-import { clipEnd, clipStart, displayWidth, lastLine, padTo, shortenPath, stripNpmNoise, tailLines } from './text.js';
+import {
+  clipEnd,
+  clipStart,
+  displayWidth,
+  lastLine,
+  padTo,
+  shortenPath,
+  stripNpmNoise,
+  tailLines,
+  wrapText,
+} from './text.js';
 import { CURRENT, LIG } from './theme.js';
 import {
   agentStateColor,
@@ -606,7 +616,11 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
   const [body, setBody] = useState<string | null>(null);
   const [readState, setReadState] = useState<'loading' | 'missing' | 'ready'>('loading');
   const [offset, setOffset] = useState(0);
-  const core = 1 + (props.skill.blurb ? 1 : 0) + fields.length + (trackedNote ? 1 : 0) + 1;
+  // The description wraps, so it costs as many rows as it fills, plus one blank
+  // row that keeps it apart from the fields below.
+  const blurbLines = props.skill.blurb ? wrapText(props.skill.blurb, props.columns) : [];
+  const core =
+    1 + blurbLines.length + (blurbLines.length > 0 ? 1 : 0) + fields.length + (trackedNote ? 1 : 0) + 1;
   const roomy = props.rows - core >= 3;
   const bodyRows = Math.max(0, props.rows - core - (roomy ? 1 : 0));
   const rendered: MdLine[] = useMemo(
@@ -667,7 +681,12 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
       <Text bold wrap="truncate">
         {clipEnd(props.skill.name, props.columns)}
       </Text>
-      {props.skill.blurb ? <Text color="gray" wrap="truncate">{clipEnd(props.skill.blurb, props.columns)}</Text> : null}
+      {blurbLines.map((line, index) => (
+        <Text key={`blurb-${index}`} color="gray">
+          {line}
+        </Text>
+      ))}
+      {blurbLines.length > 0 ? <Text> </Text> : null}
       {fields.map(([label, value]) => (
         <Text key={label} wrap="truncate">
           <Text color="gray">{label.padEnd(8)}</Text>

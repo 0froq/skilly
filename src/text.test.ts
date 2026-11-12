@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clipEnd, clipStart, displayWidth, lastLine, padTo, stripNpmNoise } from './text.js';
+import { clipEnd, clipStart, displayWidth, lastLine, padTo, stripNpmNoise, wrapText } from './text.js';
 
 test('npm warn and notice lines are hidden from the scan log', () => {
   const noisy = [
@@ -42,4 +42,12 @@ test('the last line skips trailing blanks and colour, so a running command shows
   assert.equal(lastLine('\x1b[32mresolved 3 packages\x1b[0m\n'), 'resolved 3 packages');
   assert.equal(lastLine(''), '');
   assert.equal(lastLine('   \n\n'), '');
+});
+
+test('a long description wraps at spaces, or mid-word when it has none', () => {
+  assert.deepEqual(wrapText('the quick brown fox', 10), ['the quick', 'brown fox']);
+  assert.deepEqual(wrapText('abcdefghijkl', 5), ['abcde', 'fghij', 'kl']);
+  assert.deepEqual(wrapText('中文中文中文', 4), ['中文', '中文', '中文']);
+  assert.deepEqual(wrapText('a\n\nb', 10), ['a', '', 'b']);
+  assert.deepEqual(wrapText('fits', 10), ['fits']);
 });
