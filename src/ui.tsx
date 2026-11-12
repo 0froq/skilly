@@ -597,6 +597,14 @@ function SkillLine(props: {
   );
 }
 
+/** `─ name ─────`, filled to the pane width so the name reads as a heading. */
+function nameRule(name: string, width: number): string {
+  const head = `─ ${name} `;
+  const used = displayWidth(head);
+  if (used >= width) return clipEnd(head, width);
+  return head + '─'.repeat(width - used);
+}
+
 function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns: number; scrollKeys: boolean }) {
   const trackedNote = gitTrackedNote(props.skill);
   const valueWidth = Math.max(8, props.columns - 10);
@@ -620,7 +628,11 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
   // row that keeps it apart from the fields below.
   const blurbLines = props.skill.blurb ? wrapText(props.skill.blurb, props.columns) : [];
   const core =
-    1 + blurbLines.length + (blurbLines.length > 0 ? 1 : 0) + fields.length + (trackedNote ? 1 : 0) + 1;
+    2 +
+    (blurbLines.length > 0 ? blurbLines.length + 1 : 0) +
+    fields.length +
+    (trackedNote ? 1 : 0) +
+    1;
   const roomy = props.rows - core >= 3;
   const bodyRows = Math.max(0, props.rows - core - (roomy ? 1 : 0));
   const rendered: MdLine[] = useMemo(
@@ -679,8 +691,9 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
   return (
     <Box flexDirection="column" height={props.rows} overflow="hidden">
       <Text bold wrap="truncate">
-        {clipEnd(props.skill.name, props.columns)}
+        {nameRule(props.skill.name, props.columns)}
       </Text>
+      <Text> </Text>
       {blurbLines.map((line, index) => (
         <Text key={`blurb-${index}`} color="gray">
           {line}
