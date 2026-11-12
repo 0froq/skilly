@@ -381,9 +381,14 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
       : model.phase.type === 'confirm-update'
         ? updateConfirmation(updateSubject(model, selectedSkill(model))).length
         : 1;
-  const bodyHeight = Math.max(6, rows - 4 - (footerHeight - 1));
+  // A floor of 6 rows here used to outgrow a short terminal, and Ink does not clip
+  // a box that is taller than the space it was given: the extra rows printed
+  // below the pane, without its border.
+  const bodyHeight = Math.max(3, rows - 4 - (footerHeight - 1));
   const listWidth = stacked ? columns : Math.max(28, Math.min(42, Math.floor(columns * 0.36)));
-  const listHeight = stacked ? Math.max(4, Math.floor(bodyHeight * 0.5)) : bodyHeight;
+  const listHeight = stacked
+    ? Math.max(1, Math.min(bodyHeight - 1, Math.floor(bodyHeight * 0.5)))
+    : bodyHeight;
   const visible = visibleSkills(model);
   const scanning = model.scan !== null;
   const spin = useSpinner(
@@ -399,7 +404,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
   const marked = new Set(model.marked);
   // One cell of padding on each side of a row: the list insets the left, the width leaves the right.
   const lineWidth = Math.max(10, (stacked ? columns : listWidth) - 2);
-  const detailRows = Math.max(8, (stacked ? Math.max(6, bodyHeight - listHeight - 1) : listHeight) - 2);
+  const detailRows = Math.max(1, (stacked ? bodyHeight - listHeight - 1 : listHeight) - 2);
   const detailColumns = Math.max(24, (stacked ? columns : columns - listWidth) - 4);
 
   return (
@@ -627,14 +632,38 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
   // The description wraps, so it costs as many rows as it fills, plus one blank
   // row that keeps it apart from the fields below.
   const blurbLines = props.skill.blurb ? wrapText(props.skill.blurb, props.columns) : [];
-  const core =
-    2 +
-    (blurbLines.length > 0 ? blurbLines.length + 1 : 0) +
-    fields.length +
-    (trackedNote ? 1 : 0) +
-    1;
-  const roomy = props.rows - core >= 3;
-  const bodyRows = Math.max(0, props.rows - core - (roomy ? 1 : 0));
+  const head = [
+    <Text key="rule" bold wrap="truncate">
+      {nameRule(props.skill.name, props.columns)}
+    </Text>,
+    <Text key="gap"> </Text>,
+    ...blurbLines.map((line, index) => (
+      <Text key={`blurb-${index}`} color="gray">
+        {line}
+      </Text>
+    )),
+    ...(blurbLines.length > 0 ? [<Text key="blurb-gap"> </Text>] : []),
+    ...fields.map(([label, value]) => (
+      <Text key={label} wrap="truncate">
+        <Text color="gray">{label.padEnd(8)}</Text>
+        {clipEnd(value, valueWidth)}
+      </Text>
+    )),
+    ...(trackedNote
+      ? [
+          <Text key="note" color="yellow" wrap="truncate">
+            {clipEnd(trackedNote, props.columns)}
+          </Text>,
+        ]
+      : []),
+  ];
+  // Ink does not clip a child that outgrows its box: it prints the extra rows
+  // below the border. A long description used to push the fields past the pane,
+  // so the rows that spilled had no left border. Trim the head here instead.
+  const headRows = Math.min(head.length, props.rows);
+  const labelsLeft = props.rows - headRows - 1;
+  const roomy = labelsLeft >= 3;
+  const bodyRows = Math.max(0, labelsLeft - (roomy ? 1 : 0));
   const rendered: MdLine[] = useMemo(
     () => (body ? renderMarkdown(body, props.columns) : []),
     [body, props.columns],
@@ -690,23 +719,7 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
 
   return (
     <Box flexDirection="column" height={props.rows} overflow="hidden">
-      <Text bold wrap="truncate">
-        {nameRule(props.skill.name, props.columns)}
-      </Text>
-      <Text> </Text>
-      {blurbLines.map((line, index) => (
-        <Text key={`blurb-${index}`} color="gray">
-          {line}
-        </Text>
-      ))}
-      {blurbLines.length > 0 ? <Text> </Text> : null}
-      {fields.map(([label, value]) => (
-        <Text key={label} wrap="truncate">
-          <Text color="gray">{label.padEnd(8)}</Text>
-          {clipEnd(value, valueWidth)}
-        </Text>
-      ))}
-      {trackedNote ? <Text color="yellow" wrap="truncate">{clipEnd(trackedNote, props.columns)}</Text> : null}
+      {head.slice(0, headRows)}
       {roomy ? <Text color="gray"> </Text> : null}
       {bodyRows > 0 ? (
         <>
