@@ -28,7 +28,6 @@ import {
   initialModel,
   markOutdated,
   pendingCheckCount,
-  pruneUpdates,
   selectedSkills,
   withRefresh,
   type AppModel,
