@@ -29,7 +29,7 @@ import {
   tailLines,
   wrapText,
 } from './text.js';
-import { CURRENT, LIG } from './theme.js';
+import { CURRENT, LIG, sectionPulse } from './theme.js';
 import {
   agentStateColor,
   agentStateLabel,
@@ -196,6 +196,31 @@ function useSpinner(active = true): string {
     };
   }, [active]);
   return SPINNER[frame] ?? '⠋';
+}
+
+const PULSE_STEP_MS = 50;
+const PULSE_STEPS = 40;
+
+/**
+ * One breath of the section bar, 0..1, while `active`. A directory under the
+ * cursor lights its rows and dims them again, which no static grey can say
+ * apart from a row the user marked by hand.
+ */
+function usePulse(active: boolean): number | null {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    if (!active) {
+      setFrame(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setFrame((current) => (current + 1) % PULSE_STEPS);
+    }, PULSE_STEP_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [active]);
+  return active ? frame / PULSE_STEPS : null;
 }
 
 function ConsistencyScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
@@ -396,6 +421,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
   );
   const entry = selectedEntry(model);
   const selected = selectedSkill(model);
+  const pulse = usePulse(entry?.kind === 'header');
   const inner = Math.max(1, listHeight - 2);
   const entries = listEntries(model);
   const windowRows = listWindow(entries, model.selected, inner);
@@ -455,6 +481,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
                 outdated={model.updates[row.skill.id] === 'outdated'}
                 rewritesLock={rewritesLock(row.skill)}
                 spin={checkPending(model, row.skill) ? spin : null}
+                pulse={pulse}
               />
             );
           })}
@@ -580,6 +607,8 @@ function SkillLine(props: {
   rewritesLock: boolean;
   spin: string | null;
   inSection: boolean;
+  /** A breath, 0..1, while the cursor sits on this row's directory header. */
+  pulse: number | null;
 }) {
   const name = clipEnd(props.skill.name, Math.max(1, props.width - 7));
   const color = props.selected ? CURRENT.fg : healthColor(props.skill) ?? LIG.text;
@@ -591,7 +620,17 @@ function SkillLine(props: {
   // action will hit is visible without reading the background.
   const bar =
     props.marked && props.selected ? '█' : props.selected || props.marked || props.inSection ? '▌' : ' ';
-  const barColor = props.selected ? CURRENT.fg : props.marked || props.inSection ? CURRENT.bar : undefined;
+  const barColor = props.selected
+    ? CURRENT.fg
+    : props.marked
+      ? CURRENT.bar
+      : props.inSection
+        ? // Breathe, so "the cursor is on this directory" cannot be mistaken for
+          // "these rows are marked".
+          props.pulse === null
+          ? CURRENT.bar
+          : sectionPulse(props.pulse)
+        : undefined;
   return (
     <Text wrap="truncate" bold={props.selected} backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
       <Text color={barColor}>{bar}</Text>

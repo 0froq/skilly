@@ -59,3 +59,29 @@ const THEME: TerminalBackground = process.env.SKILLY_THEME === 'light' ? 'light'
 
 export const LIG = THEME === 'light' ? LIGHT.lig : DARK.lig;
 export const CURRENT = THEME === 'light' ? LIGHT.current : DARK.current;
+
+/** `#rrggbb` halves. Kept local: the two roles blended below are both hex. */
+function channels(hex: string): [number, number, number] {
+  const value = hex.replace('#', '');
+  return [
+    Number.parseInt(value.slice(0, 2), 16),
+    Number.parseInt(value.slice(2, 4), 16),
+    Number.parseInt(value.slice(4, 6), 16),
+  ];
+}
+
+/**
+ * The section bar, blended toward the cursor ink and back, so a directory whose
+ * rows the cursor is about to act on reads differently from a row the user
+ * marked by hand. `phase` runs 0..1 over one breath.
+ */
+export function sectionPulse(phase: number): string {
+  const weight = 0.1 + 0.32 * (0.5 - 0.5 * Math.cos(2 * Math.PI * phase));
+  const [barRed, barGreen, barBlue] = channels(CURRENT.bar);
+  const [fgRed, fgGreen, fgBlue] = channels(CURRENT.fg);
+  const blend = (from: number, to: number): number => Math.round(from + (to - from) * weight);
+  const hex = [blend(barRed, fgRed), blend(barGreen, fgGreen), blend(barBlue, fgBlue)]
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('');
+  return `#${hex}`;
+}
