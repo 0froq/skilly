@@ -70,18 +70,23 @@ function channels(hex: string): [number, number, number] {
   ];
 }
 
-/**
- * The section bar, blended toward the cursor ink and back, so a directory whose
- * rows the cursor is about to act on reads differently from a row the user
- * marked by hand. `phase` runs 0..1 over one breath.
- */
-export function sectionPulse(phase: number): string {
-  const weight = 0.1 + 0.32 * (0.5 - 0.5 * Math.cos(2 * Math.PI * phase));
-  const [barRed, barGreen, barBlue] = channels(CURRENT.bar);
-  const [fgRed, fgGreen, fgBlue] = channels(CURRENT.fg);
-  const blend = (from: number, to: number): number => Math.round(from + (to - from) * weight);
-  const hex = [blend(barRed, fgRed), blend(barGreen, fgGreen), blend(barBlue, fgBlue)]
+/** `weight` 0 keeps `from`, 1 keeps `to`; both must be `#rrggbb`. */
+function blendHex(from: string, to: string, weight: number): string {
+  const [fromRed, fromGreen, fromBlue] = channels(from);
+  const [toRed, toGreen, toBlue] = channels(to);
+  const blend = (start: number, end: number): number => Math.round(start + (end - start) * weight);
+  const hex = [blend(fromRed, toRed), blend(fromGreen, toGreen), blend(fromBlue, toBlue)]
     .map((value) => value.toString(16).padStart(2, '0'))
     .join('');
   return `#${hex}`;
+}
+
+/**
+ * The section bar, breathing between the cursor ink at 20% and at full strength,
+ * so a directory whose rows the cursor is about to act on reads differently from
+ * a row the user marked by hand. `phase` runs 0..1 over one breath.
+ */
+export function sectionPulse(phase: number): string {
+  const alpha = 0.2 + 0.8 * (0.5 - 0.5 * Math.cos(2 * Math.PI * phase));
+  return blendHex(CURRENT.bg, CURRENT.fg, alpha);
 }
