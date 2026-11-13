@@ -82,11 +82,12 @@ function blendHex(from: string, to: string, weight: number): string {
 }
 
 /**
- * The section bar, breathing between the cursor ink at 20% and at full strength,
- * so a directory whose rows the cursor is about to act on reads differently from
- * a row the user marked by hand. `phase` runs 0..1 over one breath.
+ * The section bar, breathing between the selection ink at 20% and at full
+ * strength, so a directory whose rows the cursor is about to act on reads
+ * differently from a row the user marked by hand without changing hue.
+ * `phase` runs 0..1 over one breath.
  */
 export function sectionPulse(phase: number): string {
   const alpha = 0.2 + 0.8 * (0.5 - 0.5 * Math.cos(2 * Math.PI * phase));
-  return blendHex(CURRENT.bg, CURRENT.fg, alpha);
+  return blendHex(CURRENT.bg, CURRENT.bar, alpha);
 }
