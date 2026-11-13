@@ -5,7 +5,7 @@ const slots = [
   ['cursor', 'exactly one row', 'left bar, terminal green'],
   ['marked', 'on or off', 'left bar, dim'],
   ['marked + cursor', 'both at once', 'left bar, full block, terminal green'],
-  ['section', 'row sits in the open directory', 'left bar, breathing between 20% and full cursor ink while the cursor is on the header'],
+  ['section', 'row sits in the open directory', 'left bar, breathing between the row background and the selection ink while the cursor is on the header'],
   ['update', 'current / outdated / not checked / checking', '↑ in the left gutter, yellow when the update asks first, a spinner until the check answers'],
   ['health', 'added / modified / deleted / declared but never installed', 'name colour: green, yellow, red, grey'],
   ['git', '?? / !! / A / M / MM / D / clean', 'name colour, plus a detail line'],

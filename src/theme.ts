@@ -82,12 +82,13 @@ function blendHex(from: string, to: string, weight: number): string {
 }
 
 /**
- * The section bar, breathing between the selection ink at 20% and at full
- * strength, so a directory whose rows the cursor is about to act on reads
- * differently from a row the user marked by hand without changing hue.
- * `phase` runs 0..1 over one breath.
+ * The section bar, breathing between the row background and the selection ink,
+ * so a directory whose rows the cursor is about to act on reads differently from
+ * a row the user marked by hand. The bottom of the breath is the background
+ * itself, which is as close to transparent as a character cell gets: there is no
+ * alpha channel behind a glyph. `phase` runs 0..1 over one breath.
  */
 export function sectionPulse(phase: number): string {
-  const alpha = 0.2 + 0.8 * (0.5 - 0.5 * Math.cos(2 * Math.PI * phase));
+  const alpha = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase);
   return blendHex(CURRENT.bg, CURRENT.bar, alpha);
 }
