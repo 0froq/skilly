@@ -142,6 +142,7 @@ skilly hook [path...] [--strict | --warn] [--dry-run]
 | `esc` | 返回上一层（check、plan、checklist、diff） |
 | `g` | 编辑 project globs |
 | `[` / `]` | 滚动右侧 SKILL.md 正文 |
+| 滚轮 | 指针在哪一侧就滚哪一侧：左侧移动光标，右侧滚动正文 |
 | `l` | 查看上一条命令输出 |
 | `?` | 帮助 |
 | `q` | 退出 |

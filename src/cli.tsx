@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from 'ink';
+import { MOUSE_OFF, MOUSE_ON } from './mouse.js';
 import { installDevReload } from './dev-reload.js';
 import type { AppModel } from './model.js';
 import { resolveConfigPath } from './config.js';
@@ -289,6 +290,13 @@ async function reload(snapshot: AppModel): Promise<void> {
   );
 }
 
+// Ask the terminal for wheel reports before the first frame, and give them back
+// on the way out, including when the app dies mid-run.
+process.stdout.write(MOUSE_ON);
+process.on('exit', () => {
+  process.stdout.write(MOUSE_OFF);
+});
+
 const instance = render(
   <App configPath={configPath} version={version} dev={dev} onReload={dev ? reload : undefined} />,
   {
@@ -299,6 +307,7 @@ const instance = render(
 );
 
 await instance.waitUntilExit();
+process.stdout.write(MOUSE_OFF);
 
 function printReport(report: PreflightReport): void {
   const head = report.headLock === null ? 'no lock in HEAD' : `HEAD lock: ${report.headLock} skills`;

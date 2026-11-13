@@ -29,6 +29,7 @@ import {
   tailLines,
   wrapText,
 } from './text.js';
+import { onPane, parseWheel, type Pane, type Wheel } from './mouse.js';
 import { CURRENT, LIG, sectionPulse } from './theme.js';
 import {
   agentStateColor,
@@ -51,6 +52,11 @@ export interface ScreenProps {
   columns: number;
   rows: number;
   dev?: boolean;
+  /**
+   * One notch of the wheel over the list. It moves the cursor, so it is sent as a
+   * direction rather than as `j`/`k`: those are text while a field has the keys.
+   */
+  onScroll?: (direction: -1 | 1) => void;
 }
 
 export function Screen(props: ScreenProps) {
@@ -221,6 +227,25 @@ function usePulse(active: boolean): number | null {
     };
   }, [active]);
   return active ? frame / PULSE_STEPS : null;
+}
+
+/**
+ * Wheel notches, straight off stdin: Ink resolves the SGR report into a single
+ * input event with no key name, so it can only be read here. Every subscriber
+ * sees every notch and decides from the pane rectangle whether it owns it.
+ */
+function useWheel(onWheel: (wheel: Wheel) => void): void {
+  const latest = useRef(onWheel);
+  latest.current = onWheel;
+  useEffect(() => {
+    const listener = (chunk: Buffer | string): void => {
+      for (const wheel of parseWheel(chunk.toString())) latest.current(wheel);
+    };
+    process.stdin.on('data', listener);
+    return () => {
+      process.stdin.off('data', listener);
+    };
+  }, []);
 }
 
 function ConsistencyScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
@@ -396,7 +421,13 @@ function sameEntry(row: SkillListEntry, entry: SkillListEntry | null): boolean {
   return false;
 }
 
-function BrowseScreen(props: { model: AppModel; version: string; columns: number; rows: number }) {
+function BrowseScreen(props: {
+  model: AppModel;
+  version: string;
+  columns: number;
+  rows: number;
+  onScroll?: (direction: -1 | 1) => void;
+}) {
   const { model, columns, rows } = props;
   const stacked = columns < 76;
   // The remove confirmation is a multi-line block, so it takes rows from the body.
@@ -432,6 +463,18 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
   const lineWidth = Math.max(10, (stacked ? columns : listWidth) - 2);
   const detailRows = Math.max(1, (stacked ? bodyHeight - listHeight - 1 : listHeight) - 2);
   const detailColumns = Math.max(24, (stacked ? columns : columns - listWidth) - 4);
+  // The header is two rows, so the panes start on the third. The wheel is routed
+  // by where the pointer is, which is the only thing a hovered pane can mean.
+  const listPane: Pane = stacked
+    ? { top: 3, bottom: 2 + listHeight, left: 1, right: columns }
+    : { top: 3, bottom: 2 + listHeight, left: 1, right: listWidth };
+  const detailPane: Pane = stacked
+    ? { top: 3 + listHeight, bottom: rows, left: 1, right: columns }
+    : { top: 3, bottom: rows, left: listWidth + 1, right: columns };
+  useWheel((wheel) => {
+    if (!onPane(listPane, wheel)) return;
+    props.onScroll?.(wheel.direction);
+  });
 
   return (
     <Box flexDirection="column" width={columns} height={rows}>
@@ -512,6 +555,7 @@ function BrowseScreen(props: { model: AppModel; version: string; columns: number
               rows={detailRows}
               columns={detailColumns}
               scrollKeys={model.phase.type !== 'filter'}
+              pane={detailPane}
             />
           ) : (
             <EmptyDetail model={model} />
@@ -649,7 +693,15 @@ function nameRule(name: string, width: number): string {
   return head + '─'.repeat(width - used);
 }
 
-function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns: number; scrollKeys: boolean }) {
+function Detail(props: {
+  skill: SkillRow;
+  model: AppModel;
+  rows: number;
+  columns: number;
+  scrollKeys: boolean;
+  /** Where this pane sits on the terminal, so the wheel can be routed to it. */
+  pane: Pane;
+}) {
   const trackedNote = gitTrackedNote(props.skill);
   const valueWidth = Math.max(8, props.columns - 10);
   const fields: Array<[string, string]> = [
@@ -711,8 +763,10 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
   const shownOffset = Math.min(offset, maxOffset);
   const linesRef = useRef(rendered);
   const rowsRef = useRef(bodyRows);
+  const maxRef = useRef(maxOffset);
   linesRef.current = rendered;
   rowsRef.current = bodyRows;
+  maxRef.current = maxOffset;
 
   useEffect(() => {
     let cancelled = false;
@@ -745,6 +799,13 @@ function Detail(props: { skill: SkillRow; model: AppModel; rows: number; columns
     },
     { isActive: props.scrollKeys },
   );
+
+  // A wheel notch is three lines everywhere else in a terminal, and a pointer
+  // over this pane scrolls this pane, not the list beside it.
+  useWheel((wheel) => {
+    if (!props.scrollKeys || !onPane(props.pane, wheel)) return;
+    setOffset((current) => Math.min(maxRef.current, Math.max(0, current + wheel.direction * 3)));
+  });
 
   const view = rendered.slice(shownOffset, shownOffset + bodyRows);
   const bodyLabel =

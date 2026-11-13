@@ -37,6 +37,7 @@ import {
   type SkillRow,
   type UpdateState,
 } from './model.js';
+import { MOUSE_REPORT } from './mouse.js';
 import { parseCheckOutput } from './parse.js';
 import { blankKey, reduceKey, type Effect, type KeyInfo, type KeyPress } from './reduce.js';
 import { formatCommandLine, runSkills } from './skills-cli.js';
@@ -746,19 +747,38 @@ function Shell(props: {
     });
   };
 
+  /** One key, from the keyboard or from a screen that synthesised it. */
+  const press = (key: KeyPress): void => {
+    const result = reduceKey(modelRef.current, key);
+    modelRef.current = result.model;
+    setModel(result.model);
+    void effectRef.current(result.effect, result.model);
+  };
+
   useInput((input, key) => {
     const current = modelRef.current;
     if (props.dev && key.shift && input.length === 1 && input.toLowerCase() === 'r' && !takesText(current)) {
       reloadUi();
       return;
     }
-    const result = reduceKey(current, toKey(input, key));
-    modelRef.current = result.model;
-    setModel(result.model);
-    void effectRef.current(result.effect, result.model);
+    // A wheel notch arrives as one input event with no key name. Its own handler
+    // on stdin reads it, so it must not also land in a query field.
+    if (MOUSE_REPORT.test(input)) return;
+    press(toKey(input, key));
   });
 
-  return <Screen model={model} version={props.version} columns={size.columns} rows={size.rows} dev={props.dev} />;
+  return (
+    <Screen
+      model={model}
+      version={props.version}
+      columns={size.columns}
+      rows={size.rows}
+      dev={props.dev}
+      onScroll={(direction) =>
+        press(toKey('', direction < 0 ? { upArrow: true } : { downArrow: true }))
+      }
+    />
+  );
 }
 
 /** Phases where a bare letter is text, so dev reload must not take it. */
