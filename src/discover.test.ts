@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { discoverProjects, isDangerousGlob, projectDirFromMarker, selectProjectDirs } from './discover.js';
+import { discoverProjects, findGitRoot, isDangerousGlob, projectDirFromMarker, selectProjectDirs } from './discover.js';
 
 test('marker paths map back to the project directory', () => {
   assert.deepEqual(projectDirFromMarker('/work/app/.git'), { dir: '/work/app', kind: 'git' });
@@ -53,4 +53,17 @@ test('discover finds project roots and skips nested packages and node_modules', 
 
   const found = await discoverProjects([`${root}/**`]);
   assert.deepEqual(found.projects, [join(root, 'locked'), join(root, 'loose'), repo, skilled, join(root, 'work')].sort((a, b) => a.localeCompare(b)));
+});
+
+test('a directory belongs to the checkout it sits in', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'skilly-root-')));
+  const nested = join(root, 'repo', 'site', 'pages');
+  await mkdir(nested, { recursive: true });
+  assert.equal(await findGitRoot(nested), nested, 'no .git anywhere, so it answers with what it was given');
+
+  await writeFile(join(root, 'repo', '.git'), 'gitdir: /somewhere\n');
+  assert.equal(await findGitRoot(nested), join(root, 'repo'), 'a worktree .git file counts');
+
+  await mkdir(join(root, 'repo', 'pkg', '.git'), { recursive: true });
+  assert.equal(await findGitRoot(join(root, 'repo', 'pkg', 'src')), join(root, 'repo', 'pkg'), 'the nearest root wins');
 });

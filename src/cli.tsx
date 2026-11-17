@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from 'ink';
+import { findGitRoot } from './discover.js';
 import { MOUSE_OFF, MOUSE_ON } from './mouse.js';
 import { installDevReload } from './dev-reload.js';
 import type { AppModel } from './model.js';
@@ -58,13 +59,13 @@ land in a commit that should not. Restores need --fix. Keeping an untracked
 install out of a commit is .gitignore's job, or skilly ignore --write.
 
 Scope:
-  A bare skilly reads the directory you are standing in, and nothing else.
+  A bare skilly reads the repository you are standing in, and nothing else.
+  It resolves upward: from repo/site it reads repo.
   -g, --global          add the global (home directory) scope
-  --all                 add every project project_globs matches, instead of
-                        the current directory alone
+  --all                 every project project_globs matches, plus the global
+                        scope, instead of the current repository alone
   --cwd, -C <path>      run against that directory (chdir, then everything
                         else resolves from there)
-  The two flags compose: skilly --all -g is the whole sweep.
 
 Config:
   ~/.config/skilly/config.toml
@@ -209,12 +210,15 @@ if (args.cwd) {
   }
 }
 
+// Standing in `repo/site` is still standing in `repo`, so the project scope is
+// the checkout, not the subdirectory. Outside a work tree this changes nothing.
+const repoRoot = await findGitRoot(process.cwd());
+if (repoRoot !== process.cwd()) process.chdir(repoRoot);
+
+const scopes = { global: args.global, all: args.all, cwd: process.cwd() };
+
 if (args.command === 'tree') {
-  const result = await refreshAll(resolveConfigPath(args.config), {}, {
-    global: args.global,
-    all: args.all,
-    cwd: process.cwd(),
-  });
+  const result = await refreshAll(resolveConfigPath(args.config), {}, scopes);
   for (const note of result.notes) console.error(`note: ${note}`);
   for (const error of result.errors) console.error(`error: ${error}`);
   console.log(renderTree(result.skills));
@@ -341,7 +345,7 @@ async function reload(snapshot: AppModel): Promise<void> {
       dev
       onReload={reload}
       restore={{ ...snapshot, phase }}
-      scopes={{ global: args.global, all: args.all, cwd: process.cwd() }}
+      scopes={scopes}
     />,
   );
 }
@@ -359,7 +363,7 @@ const instance = render(
     version={version}
     dev={dev}
     onReload={dev ? reload : undefined}
-    scopes={{ global: args.global, all: args.all, cwd: process.cwd() }}
+    scopes={scopes}
   />,
   {
     exitOnCtrlC: true,

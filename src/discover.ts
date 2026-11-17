@@ -1,7 +1,7 @@
 import fg from 'fast-glob';
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 export const MAX_PROJECTS = 200;
 
@@ -116,6 +116,26 @@ async function canonicalize(dir: string): Promise<string> {
     return await realpath(dir);
   } catch {
     return resolve(dir);
+  }
+}
+
+/**
+ * The repository a directory belongs to: the first ancestor holding a `.git`,
+ * which is a directory in a clone and a file in a worktree or submodule. A repo
+ * is not defined by where you stand inside it, so a scope read from a
+ * subdirectory covers the whole checkout.
+ */
+export async function findGitRoot(start: string): Promise<string> {
+  let dir = resolve(start);
+  for (;;) {
+    try {
+      await stat(join(dir, '.git'));
+      return dir;
+    } catch {
+      const parent = dirname(dir);
+      if (parent === dir) return resolve(start);
+      dir = parent;
+    }
   }
 }
 
