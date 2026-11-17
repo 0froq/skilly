@@ -40,17 +40,18 @@ node dist/cli.js
 
 ## 作用域
 
-裸跑 `skilly` 只看你当前所在的目录，不读全局、也不扫 glob：
+裸跑 `skilly` 只看你当前所在的仓库，不读全局、也不扫 glob：
 
 ```bash
-skilly              # 只读当前目录
-skilly -g           # 当前目录 + 全局（~/.agents/skills）
-skilly --all        # 当前目录 + project_globs 匹配到的所有项目
-skilly --all -g     # 全量扫描（以前每次都是这个）
+skilly              # 只读当前仓库
+skilly -g           # 当前仓库 + 全局（~/.agents/skills）
+skilly --all        # 全局 + project_globs 匹配到的所有仓库
 skilly --cwd <path> # 换成另一个目录再跑（等价于先 cd，-C 同义）
 ```
 
-`-g` 和 `--all` 互相独立，可以叠加。`--cwd` 走的是 `process.chdir`，所以 git、skills CLI 和项目读取都从那个目录解析。
+当前仓库是按 git 根认的：在 `repo/site` 里跑读的是 `repo`。不在 work tree 里就按字面意义用当前目录。
+
+`-g` 只负责把全局目录加进来；`--all` 是「字面意义的全部」，它自带全局，所以 `--all -g` 和 `--all` 等价。`--cwd` 走的是 `process.chdir`，所以 git、skills CLI 和项目读取都从那个目录解析。
 
 ## 配置
 
