@@ -38,6 +38,20 @@ pnpm build
 node dist/cli.js
 ```
 
+## 作用域
+
+裸跑 `skilly` 只看你当前所在的目录，不读全局、也不扫 glob：
+
+```bash
+skilly              # 只读当前目录
+skilly -g           # 当前目录 + 全局（~/.agents/skills）
+skilly --all        # 当前目录 + project_globs 匹配到的所有项目
+skilly --all -g     # 全量扫描（以前每次都是这个）
+skilly --cwd <path> # 换成另一个目录再跑（等价于先 cd，-C 同义）
+```
+
+`-g` 和 `--all` 互相独立，可以叠加。`--cwd` 走的是 `process.chdir`，所以 git、skills CLI 和项目读取都从那个目录解析。
+
 ## 配置
 
 首次运行会写下 `~/.config/skilly/config.toml`（尊重 `$XDG_CONFIG_HOME`，也可用 `SKILLY_CONFIG` 或 `--config`）：
@@ -48,8 +62,8 @@ project_globs = ["~/code/0froq/**"]
 
 在 TUI 里按 `g` 编辑这些 glob。发现项目时只保留像项目的目录：带 `.git`、`package.json`、`.agents/skills` 或 `skills-lock.json`。嵌在 git 仓库里、自己没有 skills 目录的子目录会跳过。
 
-- 全局：`npx skills list -g --json`（`~/.agents/skills`）
-- 项目：在每个发现的目录里执行 `npx skills list --json`
+- 全局：只在给了 `-g` 时读，`npx skills list -g --json`（`~/.agents/skills`）
+- 项目：默认只读当前目录；给了 `--all` 才在每个发现的目录里执行 `npx skills list --json`
 - 仓库自带的 `skills/<name>/SKILL.md` 只用来发布，不是本项目里已安装的 skill（在该目录开的 agent 读不到它），skilly 直接跳过，不列、不管、不恢复
 - 扫描时只显示进度（当前路径和计数），不把 npm 警告或 list JSON 打到界面上
 - 右侧在简短元数据下面显示该技能 `SKILL.md` 正文（frontmatter 之后的 markdown）
