@@ -62,8 +62,8 @@ Scope:
   A bare skilly reads the repository you are standing in, and nothing else.
   It resolves upward: from repo/site it reads repo.
   -g, --global          add the global (home directory) scope
-  --all                 every project project_globs matches, plus the global
-                        scope, instead of the current repository alone
+  --all                 the global scope plus every project project_globs
+                        matches, instead of the current repository alone
   --cwd, -C <path>      run against that directory (chdir, then everything
                         else resolves from there)
 
@@ -215,7 +215,8 @@ if (args.cwd) {
 const repoRoot = await findGitRoot(process.cwd());
 if (repoRoot !== process.cwd()) process.chdir(repoRoot);
 
-const scopes = { global: args.global, all: args.all, cwd: process.cwd() };
+/** `--all` is the whole sweep, so it includes the global scope. */
+const scopes = { global: args.global || args.all, all: args.all, cwd: process.cwd() };
 
 if (args.command === 'tree') {
   const result = await refreshAll(resolveConfigPath(args.config), {}, scopes);
