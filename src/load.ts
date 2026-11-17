@@ -56,6 +56,26 @@ export interface ScopeLanded {
   rows: SkillRow[];
 }
 
+/**
+ * Which directories a run covers. The current directory is the project scope
+ * until the caller asks for more: a bare `skilly` answers for the repo you are
+ * standing in, so loading home and every globbed project is a request, not a
+ * default.
+ */
+export interface ScopeRequest {
+  /** Read the global (home directory) scope as well. */
+  global: boolean;
+  /** Read every project the config globs match, instead of just `cwd`. */
+  all: boolean;
+  /** The project directory; `process.cwd()` unless the CLI overrode it. */
+  cwd: string;
+}
+
+/** The request a bare `skilly` makes. */
+export function cwdOnly(cwd: string = process.cwd()): ScopeRequest {
+  return { global: false, all: false, cwd };
+}
+
 export interface RefreshHooks extends Pick<RunSkillsOptions, 'signal'> {
   onProgress?: (progress: ScanProgress) => void;
   /** Right after discovery, so a check can start before the listing finishes. */
@@ -63,7 +83,11 @@ export interface RefreshHooks extends Pick<RunSkillsOptions, 'signal'> {
   onScope?: (landed: ScopeLanded) => void;
 }
 
-export async function refreshAll(configFile: string, hooks: RefreshHooks = {}): Promise<RefreshResult> {
+export async function refreshAll(
+  configFile: string,
+  hooks: RefreshHooks = {},
+  request: ScopeRequest = { global: true, all: true, cwd: process.cwd() },
+): Promise<RefreshResult> {
   const report = (progress: ScanProgress): void => {
     hooks.onProgress?.(progress);
   };
@@ -74,18 +98,24 @@ export async function refreshAll(configFile: string, hooks: RefreshHooks = {}): 
     return { globs: config.globs, projects: [], notes: [], skills: [], errors: [], log: '', aborted: true };
   }
 
-  const globLabel = config.globs.length > 1 ? `${config.globs.length} globs` : (config.globs[0] ?? '');
-  report({ label: 'Finding projects', completed: 0, total: 0, current: globLabel, found: 0 });
-  const discovered = await discoverProjects(config.globs);
-  hooks.onProjects?.(discovered.projects);
-  const notes = [...discovered.notes];
+  let projects: string[];
+  const notes: string[] = [];
+  if (request.all) {
+    const globLabel = config.globs.length > 1 ? `${config.globs.length} globs` : (config.globs[0] ?? '');
+    report({ label: 'Finding projects', completed: 0, total: 0, current: globLabel, found: 0 });
+    const discovered = await discoverProjects(config.globs);
+    projects = discovered.projects;
+    notes.push(...discovered.notes);
+  } else {
+    projects = [request.cwd];
+  }
+  hooks.onProjects?.(projects);
   if (config.created) notes.unshift(`Created ${configFile}`);
   if (config.error) notes.unshift(config.error);
 
-  const tasks: ListTask[] = [
-    { global: true, cwd: homedir(), projectPath: null, label: 'global' },
-  ];
-  for (const project of discovered.projects) {
+  const tasks: ListTask[] = [];
+  if (request.global) tasks.push({ global: true, cwd: homedir(), projectPath: null, label: 'global' });
+  for (const project of projects) {
     tasks.push({ global: false, cwd: project, projectPath: project, label: project });
   }
 
@@ -95,7 +125,7 @@ export async function refreshAll(configFile: string, hooks: RefreshHooks = {}): 
   const reportList = (current: string): void => {
     report({ label: 'Listing skills', completed, total: tasks.length, current, found });
   };
-  reportList(tasks[0]?.label ?? 'global');
+  reportList(tasks[0]?.label ?? request.cwd);
 
   const listed = await mapPool(tasks, 3, async (task) => {
     if (hooks.signal?.aborted) return { task, aborted: true as const };
@@ -115,7 +145,7 @@ export async function refreshAll(configFile: string, hooks: RefreshHooks = {}): 
   if (hooks.signal?.aborted || listed.some((item) => item.aborted)) {
     return {
       globs: config.globs,
-      projects: discovered.projects,
+      projects,
       notes,
       skills: [],
       errors: [],
@@ -140,7 +170,7 @@ export async function refreshAll(configFile: string, hooks: RefreshHooks = {}): 
   }
   return {
     globs: config.globs,
-    projects: discovered.projects,
+    projects,
     notes,
     skills,
     errors,

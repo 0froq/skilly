@@ -518,7 +518,12 @@ function openLog(model: AppModel): KeyResult {
 }
 
 function cycle(model: AppModel, direction: 1 | -1): KeyResult {
-  const scope = cycleScope(model.scope, model.projects, direction);
+  const scope = cycleScope(
+    model.scope,
+    model.projects,
+    direction,
+    model.skills.some((skill) => skill.scope === 'global'),
+  );
   return none(clampSelection({ ...model, scope, selected: 0 }));
 }
 

@@ -965,9 +965,15 @@ function Frame(props: {
   );
 }
 
-function scopeText(model: AppModel): string {  switch (model.scope.kind) {
-    case 'all':
+function scopeText(model: AppModel): string {
+  switch (model.scope.kind) {
+    case 'all': {
+      // A single directory is not an "all" of anything, so name it: a bare
+      // `skilly` covers the repo you are in and nothing else.
+      const hasGlobal = model.skills.some((skill) => skill.scope === 'global');
+      if (!hasGlobal && model.projects.length === 1) return clipStart(shortenPath(model.projects[0] ?? ''), 32);
       return 'all';
+    }
     case 'global':
       return 'global';
     case 'project':

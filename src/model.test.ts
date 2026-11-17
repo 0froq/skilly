@@ -6,6 +6,7 @@ import {
   checkableRows,
   classifyDeclaredBy,
   clearCheck,
+  cycleScope,
   isUpdatable,
   markOutdated,
   pendingCheckCount,
@@ -142,4 +143,11 @@ test('a fresh sweep forgets the answers it is about to ask again', () => {
     1,
     'only the rows this sweep would ask about',
   );
+});
+
+test('the scope cycle only visits directories this run read', () => {
+  assert.deepEqual(cycleScope({ kind: 'all' }, [], 1, false), { kind: 'all' }, 'a lone cwd has nowhere to go');
+  assert.deepEqual(cycleScope({ kind: 'all' }, ['/work/app'], 1, false), { kind: 'project', path: '/work/app' });
+  assert.deepEqual(cycleScope({ kind: 'all' }, [], 1, true), { kind: 'global' }, 'the global scope is only there when read');
+  assert.deepEqual(cycleScope({ kind: 'project', path: '/work/app' }, ['/work/app'], 1, false), { kind: 'all' });
 });

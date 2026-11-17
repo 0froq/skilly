@@ -30,8 +30,8 @@ function printHelp(): void {
   console.log(`skilly — terminal UI for npx skills
 
 Usage:
-  skilly [--config <path>] [--dev]
-  skilly tree [--config <path>]
+  skilly [--cwd <path>] [-g | --global] [--all] [--config <path>] [--dev]
+  skilly tree [--config <path>] [--all] [-g]
   skilly preflight [path...] [--fix] [--dry-run] [--json]
   skilly ignore [path...] [--dry-run | --write]
   skilly hook [path...] [--strict | --warn] [--dry-run]
@@ -56,6 +56,15 @@ Commands:
 Preflight reads git, not the skills CLI. It answers one question: what would
 land in a commit that should not. Restores need --fix. Keeping an untracked
 install out of a commit is .gitignore's job, or skilly ignore --write.
+
+Scope:
+  A bare skilly reads the directory you are standing in, and nothing else.
+  -g, --global          add the global (home directory) scope
+  --all                 add every project project_globs matches, instead of
+                        the current directory alone
+  --cwd, -C <path>      run against that directory (chdir, then everything
+                        else resolves from there)
+  The two flags compose: skilly --all -g is the whole sweep.
 
 Config:
   ~/.config/skilly/config.toml
@@ -84,6 +93,9 @@ interface Args {
   warn: boolean;
   json: boolean;
   dev: boolean;
+  global: boolean;
+  all: boolean;
+  cwd: string | undefined;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -98,6 +110,9 @@ function parseArgs(argv: string[]): Args {
     warn: false,
     json: false,
     dev: false,
+    global: false,
+    all: false,
+    cwd: undefined,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
@@ -137,6 +152,24 @@ function parseArgs(argv: string[]): Args {
       parsed.dev = true;
       continue;
     }
+    if (arg === '--global' || arg === '-g') {
+      parsed.global = true;
+      continue;
+    }
+    if (arg === '--all') {
+      parsed.all = true;
+      continue;
+    }
+    if (arg === '--cwd' || arg === '-C') {
+      const next = argv[index + 1];
+      if (!next) {
+        console.error(`skilly: ${arg} needs a directory`);
+        process.exit(1);
+      }
+      parsed.cwd = next;
+      index += 1;
+      continue;
+    }
     if (arg === '--config') {
       const next = argv[index + 1];
       if (!next) {
@@ -164,8 +197,24 @@ function parseArgs(argv: string[]): Args {
 
 const args = parseArgs(process.argv.slice(2));
 
+// `--cwd` is the compatibility flag: it puts the process where the rest of skilly
+// already assumes it runs, so project reads, git and the skills CLI agree.
+if (args.cwd) {
+  try {
+    process.chdir(resolve(args.cwd));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`skilly: ${message}`);
+    process.exit(1);
+  }
+}
+
 if (args.command === 'tree') {
-  const result = await refreshAll(resolveConfigPath(args.config));
+  const result = await refreshAll(resolveConfigPath(args.config), {}, {
+    global: args.global,
+    all: args.all,
+    cwd: process.cwd(),
+  });
   for (const note of result.notes) console.error(`note: ${note}`);
   for (const error of result.errors) console.error(`error: ${error}`);
   console.log(renderTree(result.skills));
@@ -286,7 +335,14 @@ async function reload(snapshot: AppModel): Promise<void> {
   const fresh = (await import('./app.js')) as typeof import('./app.js');
   const phase = snapshot.phase.type === 'busy' ? { type: 'browse' as const } : snapshot.phase;
   instance.rerender(
-    <fresh.App configPath={configPath} version={version} dev onReload={reload} restore={{ ...snapshot, phase }} />,
+    <fresh.App
+      configPath={configPath}
+      version={version}
+      dev
+      onReload={reload}
+      restore={{ ...snapshot, phase }}
+      scopes={{ global: args.global, all: args.all, cwd: process.cwd() }}
+    />,
   );
 }
 
@@ -298,7 +354,13 @@ process.on('exit', () => {
 });
 
 const instance = render(
-  <App configPath={configPath} version={version} dev={dev} onReload={dev ? reload : undefined} />,
+  <App
+    configPath={configPath}
+    version={version}
+    dev={dev}
+    onReload={dev ? reload : undefined}
+    scopes={{ global: args.global, all: args.all, cwd: process.cwd() }}
+  />,
   {
     exitOnCtrlC: true,
     alternateScreen: true,

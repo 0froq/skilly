@@ -317,10 +317,19 @@ export function scopeStillValid(scope: ScopeFilter, projects: readonly string[])
   }
 }
 
-export function cycleScope(current: ScopeFilter, projects: readonly string[], direction: 1 | -1): ScopeFilter {
+/**
+ * `hasGlobal` keeps a run without the global scope from cycling into an empty
+ * list: the cycle only visits directories this run actually read.
+ */
+export function cycleScope(
+  current: ScopeFilter,
+  projects: readonly string[],
+  direction: 1 | -1,
+  hasGlobal = true,
+): ScopeFilter {
   const order: ScopeFilter[] = [
     { kind: 'all' },
-    { kind: 'global' },
+    ...(hasGlobal ? [{ kind: 'global' as const }] : []),
     ...projects.map((path) => ({ kind: 'project' as const, path })),
   ];
   const currentKey = scopeKey(current);

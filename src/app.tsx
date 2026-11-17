@@ -9,7 +9,7 @@ import { applyConsistency, readConflictDiff } from './consistency-apply.js';
 import { planCoverage } from './coverage.js';
 import { applyCoveragePlan } from './coverage-apply.js';
 import { agentSkillDirs, scanAgentEntries, type AgentEntryKind } from './layout.js';
-import { listScopeSkills, refreshAll } from './load.js';
+import { listScopeSkills, refreshAll, type ScopeRequest } from './load.js';
 import { mapPool } from './pool.js';
 import {
   performBatchRemoval,
@@ -52,6 +52,8 @@ export function App(props: {
   dev?: boolean;
   onReload?: (snapshot: AppModel) => Promise<void>;
   restore?: AppModel | null;
+  /** Directories this run covers; a bare `skilly` asks for the cwd alone. */
+  scopes: ScopeRequest;
 }) {
   return (
     <ErrorBoundary>
@@ -66,6 +68,7 @@ function Shell(props: {
   dev?: boolean;
   onReload?: (snapshot: AppModel) => Promise<void>;
   restore?: AppModel | null;
+  scopes: ScopeRequest;
 }) {
   const { exit } = useApp();
   const { stdout } = useStdout();
@@ -149,7 +152,7 @@ function Shell(props: {
       onProjects: (projects) => {
         if (!alive(job)) return;
         const targets: ScopeTarget[] = [
-          { global: true, projectPath: null },
+          ...(props.scopes.global ? [{ global: true, projectPath: null }] : []),
           ...projects.map((projectPath) => ({ global: false, projectPath })),
         ];
         void startCheck(targets, job, signal);
@@ -163,7 +166,7 @@ function Shell(props: {
         const notice = scan.total > 0 ? `${scan.label} ${scan.completed}/${scan.total}` : scan.label;
         setModel((current) => ({ ...current, scan, notice }));
       },
-    });
+    }, props.scopes);
     if (!alive(job) || data.aborted) return;
     setModel((current) => {
       const next = withRefresh(current, data);
