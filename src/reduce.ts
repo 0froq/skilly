@@ -9,7 +9,6 @@ import {
   rewritesLock,
   selectedSkill,
   selectedSkills,
-  updateBlocker,
   type AddStep,
   type AppModel,
   type CoverageView,
