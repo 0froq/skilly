@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseColorFgBg, parseOsc11, queryBackgroundColor } from './termbg.js';
+import { detectTheme, parseColorFgBg, parseOsc11, queryBackgroundColor } from './termbg.js';
 import type { TtyLike } from './termbg.js';
 
 test('an OSC 11 reply decides light or dark from its luminance', () => {
@@ -72,4 +72,36 @@ test('a silent terminal yields null instead of hanging', async () => {
   });
   assert.equal(answer, null);
   assert.equal(stdin.isRaw, false);
+});
+
+async function detect(options: {
+  reply?: string | null;
+  colorFgBg?: string;
+  appearance?: string | null;
+  platform?: NodeJS.Platform;
+}): Promise<string> {
+  const stdin = fakeTty(options.reply === undefined ? null : options.reply);
+  return detectTheme({
+    stdin,
+    stdout: { isTTY: true, write: () => true },
+    timeoutMs: 20,
+    env: options.colorFgBg === undefined ? {} : { COLORFGBG: options.colorFgBg },
+    platform: options.platform ?? 'darwin',
+    appearance: async () => (options.appearance ?? null) as 'light' | 'dark' | null,
+  });
+}
+
+test('a terminal that never answers still follows the desktop', async () => {
+  // The case that painted a black band on a light page: no OSC 11 reply and no
+  // COLORFGBG, because the pane sits inside a multiplexer.
+  assert.equal(await detect({ appearance: 'light' }), 'light');
+  assert.equal(await detect({ appearance: 'dark' }), 'dark');
+  assert.equal(await detect({}), 'dark', 'no answer anywhere falls back to dark');
+});
+
+test('the terminal outranks COLORFGBG, which outranks the desktop', async () => {
+  assert.equal(await detect({ reply: '\u001b]11;rgb:ffff/ffff/ffff\u0007', colorFgBg: '15;0' }), 'light');
+  assert.equal(await detect({ colorFgBg: '0;15', appearance: 'dark' }), 'light');
+  assert.equal(await detect({ colorFgBg: '15;0', appearance: 'light' }), 'dark');
+  assert.equal(await detect({ appearance: 'light', platform: 'linux' }), 'dark', 'not a Mac, not a desktop ask');
 });

@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 /**
  * Which side of the fence the terminal background sits on.
  *
@@ -100,8 +102,44 @@ export async function queryBackgroundColor(options: QueryOptions = {}): Promise<
   }
 }
 
-/** Explicit env override wins, then the terminal, then `COLORFGBG`, then dark. */
-export async function detectTheme(options: QueryOptions = {}): Promise<TerminalBackground> {
+interface DetectOptions extends QueryOptions {
+  /** Injected so the macOS fallback can be tested without a Mac. */
+  appearance?: () => Promise<TerminalBackground | null>;
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+}
+
+const run = promisify(execFile);
+
+/**
+ * The desktop's appearance, which the terminal usually follows. `defaults` exits
+ * non-zero when the key is absent, and a Mac with no `AppleInterfaceStyle` set is
+ * in light mode, so that failure is an answer rather than a miss.
+ */
+export async function macAppearance(): Promise<TerminalBackground | null> {
+  if (process.platform !== 'darwin') return null;
+  try {
+    const { stdout } = await run('defaults', ['read', '-g', 'AppleInterfaceStyle'], { timeout: 1500 });
+    return stdout.trim() === 'Dark' ? 'dark' : 'light';
+  } catch (error) {
+    const code = (error as { code?: number }).code;
+    return code === 1 ? 'light' : null;
+  }
+}
+
+/**
+ * Explicit env override wins, then the terminal, then `COLORFGBG`, then the
+ * desktop appearance, then dark. A terminal that never answers OSC 11 (a
+ * multiplexer, an embedded pane) is exactly the case the last two steps cover:
+ * falling straight to dark paints a black band on a light page.
+ */
+export async function detectTheme(options: DetectOptions = {}): Promise<TerminalBackground> {
   const asked = await queryBackgroundColor(options);
-  return asked ?? parseColorFgBg(process.env.COLORFGBG) ?? 'dark';
+  if (asked) return asked;
+  const env = options.env ?? process.env;
+  const fromEnv = parseColorFgBg(env.COLORFGBG);
+  if (fromEnv) return fromEnv;
+  if (options.platform && options.platform !== 'darwin') return 'dark';
+  const appearance = options.appearance ?? macAppearance;
+  return (await appearance()) ?? 'dark';
 }
