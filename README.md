@@ -72,7 +72,11 @@ project_globs = ["~/code/0froq/**"]
 
 `SKILLY_SKILLS_BIN` 可以指向本机的 `skills` 可执行文件，用来代替 `npx --yes skills`。
 
-配色是 LiG 的终端 skin：深色 `#272622` 底 / `#f4f2ec` 字，浅色 `#e4e2dc` 底 / `#2f2e2a` 字。这一对就是 fzf 的 `bg+` / `fg+`，也是 Ghostty 主题里的 `selection-background`，所以光标行跟 fzf 的当前行同色。左侧深灰竖条降一档：深色 `#2f2e2a`，浅色 `#cccac5`。
+配色不写在代码里，全部来自屏幕上正在跑的那份 skin：fzf 的 `--color=` 一行。当前变体（`~/.local/state/lig/variant`）决定读 `~/.config/fzf/themes/lig-<variant>.fzfrc`，`SKILLY_SKIN` 可以指向别的文件或者直接给一段 `--color=` 字符串。角色对应关系：正文 `fg`、标签 `info`、强调 `hl`、标题 `fg+`、链接 `marker`、更新箭头 `spinner`、光标行 `bg+` / `fg+`、竖条 `border`。
+
+这样做是因为 ANSI 颜色名在深浅皮肤下语义会翻转（LiG 的浅色皮肤里 `black` 是浅灰、`whiteBright` 是深墨），写死任何一个名字都会在切换外观时出错；hex 也会和实际皮肤脱节。
+
+skin 里没有的颜色就不画：正文退回终端默认前景，光标行退回终端自己的反显（`inverse`），而不是猜一个颜色。
 
 浅色/深色按这个顺序定：`SKILLY_THEME` → `~/.local/state/lig/variant` → `LIG_VARIANT` → OSC 11 → `COLORFGBG` → macOS 外观（`AppleInterfaceStyle`）→ 深色。
 

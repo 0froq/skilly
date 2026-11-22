@@ -117,12 +117,18 @@ export function variantFile(env: NodeJS.ProcessEnv = process.env): string {
  * environment it started with, so the file is the live answer while the variable
  * is only the one from launch.
  */
-export async function readVariantFile(path: string): Promise<TerminalBackground | null> {
+export async function readVariantName(path: string): Promise<string | null> {
   try {
-    return parseLigVariant(await readFile(path, 'utf8'));
+    const name = (await readFile(path, 'utf8')).trim();
+    return parseLigVariant(name) ? name : null;
   } catch {
     return null;
   }
+}
+
+export async function readVariantFile(path: string): Promise<TerminalBackground | null> {
+  const name = await readVariantName(path);
+  return name === null ? null : parseLigVariant(name);
 }
 
 interface DetectOptions extends QueryOptions {

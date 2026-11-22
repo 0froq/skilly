@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { render } from 'ink';
 import { findGitRoot } from './discover.js';
 import { MOUSE_OFF, MOUSE_ON } from './mouse.js';
+import { readVariantName, variantFile } from './termbg.js';
 import { installDevReload } from './dev-reload.js';
 import type { AppModel } from './model.js';
 import { resolveConfigPath } from './config.js';
@@ -329,6 +330,14 @@ const version = readVersion();
 // explicit answer (`auto`, a typo) asks the terminal instead.
 const askedTheme = process.env.SKILLY_THEME;
 if (askedTheme !== 'light' && askedTheme !== 'dark') process.env.SKILLY_THEME = await detectTheme();
+
+// The skin file is named after the variant (`lig-light-paper.fzfrc`), so hand
+// `theme.ts` the full name, not just the side of the fence.
+process.env.SKILLY_VARIANT =
+  askedTheme === 'light' || askedTheme === 'dark'
+    ? `${askedTheme}-paper`
+    : (await readVariantName(variantFile())) ??
+      (process.env.SKILLY_THEME === 'light' ? 'light-paper' : 'dark-paper');
 
 if (dev) installDevReload();
 

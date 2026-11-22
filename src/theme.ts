@@ -1,69 +1,84 @@
 /**
- * LiG's terminal skin (lig.froq.me), which is what this terminal's Ghostty
- * theme and fzf `--color` already run. Most roles map onto ANSI names, so a
- * terminal on LiG resolves them to the exact skin colours. `action` has no ANSI
- * slot, so it carries the hex LiG uses for its spinner.
+ * Every colour the app draws comes from the skin that is already on screen (see
+ * `skin.ts`): one fzf `--color=` line, which this terminal's own fzf runs with.
+ * Nothing here is spelled out as a hex, so a light desktop, a dark one, or a
+ * skin the user swaps by hand all reach the app without a matching change here.
  *
- * The cursor row is hex, not an ANSI name, because LiG keeps the colour it
- * highlights with outside the 16- and 256-colour palettes: it is
- * `selection-background` in the Ghostty theme (#272622 dark, #e4e2dc light) and
- * `bg+` in fzf, the same pair. `bar` is one step quieter, LiG's border colour,
- * for the space mark and the open section.
- *
- * `plain` is LiG's foreground, for text that has to sit inside a green line
- * without becoming green (the global lock mark). `text` is one step brighter
- * than that, because `blackBright` is the grey a row turns when a declaration
- * never landed, and next to the terminal's own foreground it was hard to tell
- * the two apart.
+ * A role the skin does not define stays undefined, and the terminal's own ink is
+ * used for it. That is also why no ANSI name is trusted for body text: the light
+ * and dark palettes invert each other, so `black` is a pale grey in the light
+ * skin and body text drawn with it would vanish.
  */
-import type { TerminalBackground } from './termbg.js';
+import { loadSkin, type Skin } from './skin.js';
 
-const DARK = {
-  lig: {
-    accent: 'green',
-    dim: 'blackBright',
-    struct: 'green',
-    ref: 'blue',
-    type: 'blueBright',
-    action: '#e6964f',
-    strong: 'whiteBright',
-    text: 'whiteBright',
-    plain: '#b9b7b2',
-  },
-  current: { bg: '#272622', fg: '#f4f2ec', bar: '#2f2e2a' },
-} as const;
+/** Text roles, one per kind of thing a line can contain. */
+export interface LigInk {
+  /** Headings, the group name, the section label: the skin's `hl`. */
+  accent?: string;
+  /** Labels and comments: `info`. */
+  dim?: string;
+  /** Structural words (keywords, types in the markdown highlighter): `hl`. */
+  struct?: string;
+  /** Links and literals: `marker`. */
+  ref?: string;
+  /** A second type ink, for the highlighter's class names: `marker`. */
+  type?: string;
+  /** The update arrow and the spinner: `spinner`. */
+  action?: string;
+  /** The brightest text in the skin, for headings: `fg+`. */
+  strong?: string;
+  /** Plain rows and body text: `fg`, or the terminal's own ink when absent. */
+  text?: string;
+  /** Text that must sit inside a coloured line without becoming it: `fg`. */
+  plain?: string;
+}
 
-const LIGHT = {
-  lig: {
-    accent: 'green',
-    dim: 'blackBright',
-    struct: 'green',
-    ref: 'blue',
-    type: 'blue',
-    action: '#cc7200',
-    strong: 'whiteBright',
-    // No ink at all: the terminal's own foreground is the only colour that stays
-    // right on every light theme. ANSI black is palette 0, and a light LiG skin
-    // maps that to a near-background grey, which read as invisible text.
-    text: undefined,
-    plain: '#5f5d59',
-  },
-  current: { bg: '#e4e2dc', fg: '#2f2e2a', bar: '#cccac5' },
-} as const;
+/** The cursor row, which fzf paints as `fg+` on `bg+`. */
+export interface CurrentInk {
+  bg?: string;
+  fg?: string;
+  /** One step quieter than `bg+`, for the mark and the open section: `border`. */
+  bar?: string;
+}
+
+export interface Theme {
+  lig: LigInk;
+  current: CurrentInk;
+}
+
+/** Maps the fzf keys onto the roles the app draws with. */
+export function themeFrom(skin: Skin): Theme {
+  return {
+    lig: {
+      accent: skin.hl,
+      dim: skin.info,
+      struct: skin.hl,
+      ref: skin.marker,
+      type: skin.marker,
+      action: skin.spinner,
+      strong: skin['fg+'],
+      text: skin.fg,
+      plain: skin.fg,
+    },
+    current: {
+      bg: skin['bg+'],
+      fg: skin['fg+'],
+      bar: skin.border,
+    },
+  };
+}
 
 /**
- * Set by `cli.tsx` from `detectTheme()` (or `SKILLY_THEME`) before the app loads.
- * The cursor row is LiG's `fg+` on `bg+`, the pair fzf paints its current line
- * with, plus the bold fzf gives `fg+` (`--bold` defaults to true). fzf paints
- * `pointer` in that same ink, so the row's left bar uses it too, and `bar` is
- * left for the quieter mark (`space`, the open section).
+ * Set by `cli.tsx` from the variant it detected (`light-paper`, `dark-paper`)
+ * before the app module loads, so the skin is chosen before the first frame.
  */
-const THEME: TerminalBackground = process.env.SKILLY_THEME === 'light' ? 'light' : 'dark';
+const VARIANT = process.env.SKILLY_VARIANT?.trim() || 'dark-paper';
+const THEME = themeFrom(loadSkin(VARIANT));
 
-export const LIG = THEME === 'light' ? LIGHT.lig : DARK.lig;
-export const CURRENT = THEME === 'light' ? LIGHT.current : DARK.current;
+export const LIG = THEME.lig;
+export const CURRENT = THEME.current;
 
-/** `#rrggbb` halves. Kept local: the two roles blended below are both hex. */
+/** `#rrggbb` halves. Only called for skins that are hex. */
 function channels(hex: string): [number, number, number] {
   const value = hex.replace('#', '');
   return [
@@ -73,8 +88,12 @@ function channels(hex: string): [number, number, number] {
   ];
 }
 
+function isHex(value: string | undefined): value is string {
+  return value !== undefined && /^#[0-9a-f]{6}$/i.test(value);
+}
+
 /** `weight` 0 keeps `from`, 1 keeps `to`; both must be `#rrggbb`. */
-function blendHex(from: string, to: string, weight: number): string {
+export function blendHex(from: string, to: string, weight: number): string {
   const [fromRed, fromGreen, fromBlue] = channels(from);
   const [toRed, toGreen, toBlue] = channels(to);
   const blend = (start: number, end: number): number => Math.round(start + (end - start) * weight);
@@ -90,8 +109,15 @@ function blendHex(from: string, to: string, weight: number): string {
  * a row the user marked by hand. The bottom of the breath is the background
  * itself, which is as close to transparent as a character cell gets: there is no
  * alpha channel behind a glyph. `phase` runs 0..1 over one breath.
+ *
+ * A skin that does not name both inks leaves the bar static: there is nothing to
+ * blend towards, and a guessed colour would be the hardcoding this avoids.
  */
-export function sectionPulse(phase: number): string {
-  const alpha = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase);
-  return blendHex(CURRENT.bg, CURRENT.bar, alpha);
+export function sectionPulseFrom(current: CurrentInk, phase: number): string | undefined {
+  if (!isHex(current.bg) || !isHex(current.bar)) return current.bar;
+  return blendHex(current.bg, current.bar, 0.5 - 0.5 * Math.cos(2 * Math.PI * phase));
+}
+
+export function sectionPulse(phase: number): string | undefined {
+  return sectionPulseFrom(CURRENT, phase);
 }

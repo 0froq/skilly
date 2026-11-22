@@ -502,6 +502,7 @@ function BrowseScreen(props: {
                 <Text
                   key={row.id}
                   bold={focused}
+                  inverse={focused && CURRENT.bg === undefined}
                   wrap="truncate"
                   color={LIG.accent}
                   backgroundColor={focused ? CURRENT.bg : undefined}
@@ -664,6 +665,10 @@ function SkillLine(props: {
   // action will hit is visible without reading the background.
   const bar =
     props.marked && props.selected ? '█' : props.selected || props.marked || props.inSection ? '▌' : ' ';
+  // Without a skin there is no `bg+` to paint the cursor row with, and a list you
+  // cannot see the cursor in is not a list. Reverse video is the terminal's own
+  // pair, so it stays right in either appearance and costs no colour of ours.
+  const inverse = props.selected && CURRENT.bg === undefined;
   const barColor = props.selected
     ? CURRENT.fg
     : props.marked
@@ -676,7 +681,13 @@ function SkillLine(props: {
           : sectionPulse(props.pulse)
         : undefined;
   return (
-    <Text wrap="truncate" bold={props.selected} backgroundColor={props.selected ? CURRENT.bg : undefined} color={color}>
+    <Text
+      wrap="truncate"
+      bold={props.selected}
+      inverse={inverse}
+      backgroundColor={props.selected ? CURRENT.bg : undefined}
+      color={color}
+    >
       <Text color={barColor}>{bar}</Text>
       {'   '}
       <Text color={gutterColor(props)}>{glyph}</Text>
