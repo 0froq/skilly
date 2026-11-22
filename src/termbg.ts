@@ -128,15 +128,31 @@ export async function macAppearance(): Promise<TerminalBackground | null> {
 }
 
 /**
- * Explicit env override wins, then the terminal, then `COLORFGBG`, then the
- * desktop appearance, then dark. A terminal that never answers OSC 11 (a
- * multiplexer, an embedded pane) is exactly the case the last two steps cover:
- * falling straight to dark paints a black band on a light page.
+ * LiG writes the live variant into the shell (`light-paper`, `dark-paper`), and
+ * it is the only source that describes the skin rather than one renderer's idea
+ * of it: inside a multiplexer, OSC 11 answers for the multiplexer's chrome, which
+ * can be a different theme than the panes drawn over the terminal.
+ */
+export function parseLigVariant(value: string | undefined): TerminalBackground | null {
+  if (!value) return null;
+  const variant = value.trim().toLowerCase();
+  if (variant.startsWith('light')) return 'light';
+  if (variant.startsWith('dark')) return 'dark';
+  return null;
+}
+
+/**
+ * Explicit env override wins, then LiG's variant, then the terminal, then
+ * `COLORFGBG`, then the desktop appearance, then dark. The last two steps cover
+ * a terminal that never answers OSC 11 at all: falling straight to dark paints a
+ * black band on a light page.
  */
 export async function detectTheme(options: DetectOptions = {}): Promise<TerminalBackground> {
+  const env = options.env ?? process.env;
+  const fromLig = parseLigVariant(env.LIG_VARIANT);
+  if (fromLig) return fromLig;
   const asked = await queryBackgroundColor(options);
   if (asked) return asked;
-  const env = options.env ?? process.env;
   const fromEnv = parseColorFgBg(env.COLORFGBG);
   if (fromEnv) return fromEnv;
   if (options.platform && options.platform !== 'darwin') return 'dark';

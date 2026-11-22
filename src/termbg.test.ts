@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { detectTheme, parseColorFgBg, parseOsc11, queryBackgroundColor } from './termbg.js';
+import { detectTheme, parseColorFgBg, parseLigVariant, parseOsc11, queryBackgroundColor } from './termbg.js';
 import type { TtyLike } from './termbg.js';
 
 test('an OSC 11 reply decides light or dark from its luminance', () => {
@@ -104,4 +104,28 @@ test('the terminal outranks COLORFGBG, which outranks the desktop', async () => 
   assert.equal(await detect({ colorFgBg: '0;15', appearance: 'dark' }), 'light');
   assert.equal(await detect({ colorFgBg: '15;0', appearance: 'light' }), 'dark');
   assert.equal(await detect({ appearance: 'light', platform: 'linux' }), 'dark', 'not a Mac, not a desktop ask');
+});
+
+test('LiG names the variant it put on screen', () => {
+  assert.equal(parseLigVariant('light-paper'), 'light');
+  assert.equal(parseLigVariant('DARK'), 'dark');
+  assert.equal(parseLigVariant(' dark-paper '), 'dark');
+  assert.equal(parseLigVariant(''), null);
+  assert.equal(parseLigVariant(undefined), null);
+  assert.equal(parseLigVariant('paper'), null);
+});
+
+test('a multiplexer answering for its own chrome does not outrank the skin', async () => {
+  // Zellij runs dark chrome over a light Ghostty, and answers OSC 11 with the
+  // chrome. The shell's LIG_VARIANT is the one that describes the panes.
+  const stdin = fakeTty('\u001b]11;rgb:1111/1111/1313\u0007');
+  const theme = await detectTheme({
+    stdin,
+    stdout: { isTTY: true, write: () => true },
+    timeoutMs: 30,
+    env: { LIG_VARIANT: 'light-paper' },
+    platform: 'darwin',
+    appearance: async () => 'light',
+  });
+  assert.equal(theme, 'light');
 });

@@ -74,7 +74,11 @@ project_globs = ["~/code/0froq/**"]
 
 配色是 LiG 的终端 skin：深色 `#272622` 底 / `#f4f2ec` 字，浅色 `#e4e2dc` 底 / `#2f2e2a` 字。这一对就是 fzf 的 `bg+` / `fg+`，也是 Ghostty 主题里的 `selection-background`，所以光标行跟 fzf 的当前行同色。左侧深灰竖条降一档：深色 `#2f2e2a`，浅色 `#cccac5`。
 
-浅色/深色跟着终端底色走，顺序是：先问终端要背景色（OSC 11），不回答看 `COLORFGBG`，再不行看 macOS 的外观（`AppleInterfaceStyle`），最后才按深色处理。终端被多路复用器包住、根本不回答 OSC 11 时，第三步就是最后一道保险：少了它，浅色终端会被当成深色，选区变成一块黑底。终端不说话、或者答案不对，可以 `SKILLY_THEME=light` / `SKILLY_THEME=dark` 直接指定。
+浅色/深色按这个顺序定：`SKILLY_THEME` → `LIG_VARIANT` → OSC 11 → `COLORFGBG` → macOS 外观（`AppleInterfaceStyle`）→ 深色。
+
+`LIG_VARIANT` 排在 OSC 11 前面是有原因的：Zellij 这类多路复用器会拿**自己的 chrome 主题**回答 OSC 11，而 panes 下面透出来的可能正好是另一套皮肤。我这台就是 Zellij 用 `lig-dark-paper` 的 chrome，Ghostty 是 `light-paper`，问 OSC 11 得到 `#111113`，照它画就会在浅色页面上落一块黑底。`LIG_VARIANT` 是 shell 记录的当前皮肤，说的一定是 panes 那一层。
+
+没有 `LIG_VARIANT` 时（大多数人）行为不变：问终端、不行看 `COLORFGBG`、再不行看桌面外观、最后深色。终端从来不回答 OSC 11（被复用器包住、嵌在面板里）时，桌面外观那一步是最后一道保险。任何一步答错都可以 `SKILLY_THEME=light` / `SKILLY_THEME=dark` 直接压过。
 
 ## 标记
 

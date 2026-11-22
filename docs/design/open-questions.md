@@ -377,8 +377,9 @@ recorded, `dropped` = decided against.
   LiG means it (prompt, section header).
   The dim left bar is one step quieter than the band, LiG's border colour:
   `#2f2e2a` dark, `#cccac5` light.
-  `src/termbg.ts` asks the terminal for its background at startup with an OSC 11
-  query (200 ms, then give up), falls back to `COLORFGBG`, then to the macOS
+  `src/termbg.ts` reads `LIG_VARIANT` first (a multiplexer answers OSC 11 for its
+  own chrome, not for the panes), then asks the terminal with an OSC 11 query
+  (200 ms, then give up), falls back to `COLORFGBG`, then to the macOS
   appearance, and then to dark.
   `SKILLY_THEME=light|dark` overrides the whole chain for terminals that stay
   silent or answer wrong.
