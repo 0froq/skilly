@@ -42,7 +42,10 @@ const LIGHT = {
     type: 'blue',
     action: '#cc7200',
     strong: 'whiteBright',
-    text: 'black',
+    // No ink at all: the terminal's own foreground is the only colour that stays
+    // right on every light theme. ANSI black is palette 0, and a light LiG skin
+    // maps that to a near-background grey, which read as invisible text.
+    text: undefined,
     plain: '#5f5d59',
   },
   current: { bg: '#e4e2dc', fg: '#2f2e2a', bar: '#cccac5' },

@@ -378,7 +378,8 @@ recorded, `dropped` = decided against.
   The dim left bar is one step quieter than the band, LiG's border colour:
   `#2f2e2a` dark, `#cccac5` light.
   `src/termbg.ts` asks the terminal for its background at startup with an OSC 11
-  query (200 ms, then give up), falls back to `COLORFGBG`, and then to dark.
+  query (200 ms, then give up), falls back to `COLORFGBG`, then to the macOS
+  appearance, and then to dark.
   `SKILLY_THEME=light|dark` overrides the whole chain for terminals that stay
   silent or answer wrong.
   - Detection runs in `cli.tsx` before `./app.js` is imported: `theme.ts` picks

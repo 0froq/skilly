@@ -74,7 +74,7 @@ project_globs = ["~/code/0froq/**"]
 
 配色是 LiG 的终端 skin：深色 `#272622` 底 / `#f4f2ec` 字，浅色 `#e4e2dc` 底 / `#2f2e2a` 字。这一对就是 fzf 的 `bg+` / `fg+`，也是 Ghostty 主题里的 `selection-background`，所以光标行跟 fzf 的当前行同色。左侧深灰竖条降一档：深色 `#2f2e2a`，浅色 `#cccac5`。
 
-浅色/深色跟着终端底色走：启动时先问终端要背景色（OSC 11），不回答就看 `COLORFGBG`，都没有按深色处理。终端不说话、或者答案不对，可以 `SKILLY_THEME=light` / `SKILLY_THEME=dark` 直接指定。
+浅色/深色跟着终端底色走，顺序是：先问终端要背景色（OSC 11），不回答看 `COLORFGBG`，再不行看 macOS 的外观（`AppleInterfaceStyle`），最后才按深色处理。终端被多路复用器包住、根本不回答 OSC 11 时，第三步就是最后一道保险：少了它，浅色终端会被当成深色，选区变成一块黑底。终端不说话、或者答案不对，可以 `SKILLY_THEME=light` / `SKILLY_THEME=dark` 直接指定。
 
 ## 标记
 
