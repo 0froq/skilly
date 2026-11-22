@@ -1,4 +1,7 @@
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 /**
  * Which side of the fence the terminal background sits on.
@@ -102,7 +105,29 @@ export async function queryBackgroundColor(options: QueryOptions = {}): Promise<
   }
 }
 
+/** `~/.local/state/lig/variant`, written by the shell hook on every prompt. */
+export function variantFile(env: NodeJS.ProcessEnv = process.env): string {
+  const base = env.XDG_STATE_HOME?.trim() || join(homedir(), '.local', 'state');
+  return join(base, 'lig', 'variant');
+}
+
+/**
+ * The variant as the shell last recorded it. A long lived process (`App` start,
+ * a pane, a terminal that inherited its environment an hour ago) keeps the
+ * environment it started with, so the file is the live answer while the variable
+ * is only the one from launch.
+ */
+export async function readVariantFile(path: string): Promise<TerminalBackground | null> {
+  try {
+    return parseLigVariant(await readFile(path, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
 interface DetectOptions extends QueryOptions {
+  /** Overrides the state file, for tests and for a caller that knows better. */
+  variantPath?: string;
   /** Injected so the macOS fallback can be tested without a Mac. */
   appearance?: () => Promise<TerminalBackground | null>;
   env?: NodeJS.ProcessEnv;
@@ -149,6 +174,8 @@ export function parseLigVariant(value: string | undefined): TerminalBackground |
  */
 export async function detectTheme(options: DetectOptions = {}): Promise<TerminalBackground> {
   const env = options.env ?? process.env;
+  const fromFile = await readVariantFile(options.variantPath ?? variantFile(env));
+  if (fromFile) return fromFile;
   const fromLig = parseLigVariant(env.LIG_VARIANT);
   if (fromLig) return fromLig;
   const asked = await queryBackgroundColor(options);

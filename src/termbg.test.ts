@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { detectTheme, parseColorFgBg, parseLigVariant, parseOsc11, queryBackgroundColor } from './termbg.js';
+import {
+  detectTheme,
+  parseColorFgBg,
+  parseLigVariant,
+  parseOsc11,
+  queryBackgroundColor,
+  readVariantFile,
+} from './termbg.js';
 import type { TtyLike } from './termbg.js';
 
 test('an OSC 11 reply decides light or dark from its luminance', () => {
@@ -86,6 +97,8 @@ async function detect(options: {
     stdout: { isTTY: true, write: () => true },
     timeoutMs: 20,
     env: options.colorFgBg === undefined ? {} : { COLORFGBG: options.colorFgBg },
+    // The machine's own variant file must not decide a unit test.
+    variantPath: join(tmpdir(), 'skilly-absent-variant'),
     platform: options.platform ?? 'darwin',
     appearance: async () => (options.appearance ?? null) as 'light' | 'dark' | null,
   });
@@ -124,8 +137,30 @@ test('a multiplexer answering for its own chrome does not outrank the skin', asy
     stdout: { isTTY: true, write: () => true },
     timeoutMs: 30,
     env: { LIG_VARIANT: 'light-paper' },
+    variantPath: join(tmpdir(), 'skilly-absent-variant'),
     platform: 'darwin',
     appearance: async () => 'light',
   });
   assert.equal(theme, 'light');
+});
+
+test('the variant the shell last wrote outranks one frozen in the environment', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skilly-variant-'));
+  const file = join(dir, 'variant');
+  await writeFile(file, 'dark-paper\n');
+  assert.equal(await readVariantFile(file), 'dark');
+  assert.equal(await readVariantFile(join(dir, 'absent')), null, 'no file is not an answer');
+
+  // A pane inherits the environment of whatever started it, which can be hours
+  // old; the file is rewritten on every prompt.
+  const theme = await detectTheme({
+    stdin: fakeTty('\u001b]11;rgb:ffff/ffff/ffff\u0007'),
+    stdout: { isTTY: true, write: () => true },
+    timeoutMs: 30,
+    env: { LIG_VARIANT: 'light-paper' },
+    variantPath: file,
+    platform: 'darwin',
+    appearance: async () => 'light',
+  });
+  assert.equal(theme, 'dark');
 });
